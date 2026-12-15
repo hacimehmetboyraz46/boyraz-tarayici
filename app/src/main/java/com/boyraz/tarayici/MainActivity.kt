@@ -45,6 +45,7 @@ import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.ScreenLength
 import org.mozilla.geckoview.WebExtension
+import org.mozilla.geckoview.WebExtensionController
 import org.mozilla.geckoview.WebResponse
 import java.net.URLEncoder
 import java.util.Locale
@@ -170,7 +171,10 @@ class MainActivity : Activity() {
     private fun setupSession() {
         val rt = Gecko.runtime(this)
         session = GeckoSession(
-            GeckoSessionSettings.Builder().useTrackingProtection(true).build()
+            GeckoSessionSettings.Builder()
+                .useTrackingProtection(true)
+                .suspendMediaWhenInactive(false)
+                .build()
         )
         session.setNavigationDelegate(nav)
         session.setProgressDelegate(progressDelegate)
@@ -228,6 +232,55 @@ class MainActivity : Activity() {
         }
     }
 
+    // ------------------------------------------------ sitede engeli kapat (istisna listesi)
+
+    private var uboOff: Boolean? = null
+
+    private fun hostOf(u: String): String =
+        (Uri.parse(u).host ?: "").lowercase(tr).removePrefix("www.").removePrefix("m.")
+
+    private fun exempt(): MutableSet<String> =
+        getSharedPreferences("app", MODE_PRIVATE).getStringSet("exempt", emptySet())!!.toMutableSet()
+
+    private fun isExempt(u: String): Boolean = hostOf(u).let { it.isNotEmpty() && it in exempt() }
+
+    private fun uboIsOff(): Boolean = uboOff ?: (Gecko.ublock?.metaData?.enabled == false)
+
+    private fun needsSwitch(u: String): Boolean =
+        Gecko.ublock != null && isExempt(u) != uboIsOff() ||
+            session.settings.useTrackingProtection == isExempt(u)
+
+    /** Site istisna listesindeyse uBlock ve izleyici korumasını kapatır, değilse açar. */
+    private fun applyExemption(u: String, then: () -> Unit) {
+        val off = isExempt(u)
+        session.settings.setUseTrackingProtection(!off)
+        val e = Gecko.ublock
+        if (e == null || off == uboIsOff()) {
+            then(); return
+        }
+        uboOff = off
+        val c = Gecko.runtime(this).webExtensionController
+        val r = if (off) c.disable(e, WebExtensionController.EnableSource.USER)
+        else c.enable(e, WebExtensionController.EnableSource.USER)
+        r.accept({ ne ->
+            if (ne != null) {
+                Gecko.replace(ne)
+                session.webExtensionController.setActionDelegate(ne, ublockBadge)
+            }
+            then()
+        }, { then() })
+    }
+
+    private fun toggleExemption() {
+        val h = hostOf(currentUrl)
+        if (h.isEmpty()) return
+        val set = exempt()
+        val nowOff = if (h in set) { set.remove(h); false } else { set.add(h); true }
+        getSharedPreferences("app", MODE_PRIVATE).edit().putStringSet("exempt", set).apply()
+        toast(if (nowOff) "$h için reklam engeli kapatıldı" else "$h için reklam engeli açıldı")
+        applyExemption(currentUrl) { session.reload() }
+    }
+
     private fun parseBadge(s: String?): Int {
         val t = s?.trim()?.lowercase(tr) ?: return 0
         if (t.isEmpty()) return 0
@@ -263,6 +316,11 @@ class MainActivity : Activity() {
                 if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) {
                     // Yeni pencere yerine aynı sekmede aç (açılır reklam pencereleri zaten engelli).
                     session.loadUri(u)
+                    return GeckoResult.fromValue(AllowOrDeny.DENY)
+                }
+                if ((scheme == "http" || scheme == "https") && needsSwitch(u)) {
+                    // Engel durumu bu site için değişiyor: önce uBlock'u aç/kapat, sonra sayfayı yükle.
+                    applyExemption(u) { session.loadUri(u) }
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
                 return null
@@ -457,14 +515,23 @@ class MainActivity : Activity() {
             addFavoriteDialog(currentUrl, currentTitle)
         }
         shield.setOnClickListener {
-            AlertDialog.Builder(this, R.style.Dialog_Boyraz)
-                .setTitle("Bu sayfada ${pageBlocked} engellendi")
+            val h = hostOf(currentUrl)
+            val off = isExempt(currentUrl)
+            val b = AlertDialog.Builder(this, R.style.Dialog_Boyraz)
+                .setTitle(if (off) "Bu sitede engel kapalı" else "Bu sayfada ${pageBlocked} engellendi")
                 .setMessage(
-                    "uBlock Origin reklamları, Firefox izleyici koruması da takip kodlarını engelliyor.\n\n" +
+                    (if (off) "$h için reklam engeli kapalı. Açmak için aşağıdaki düğmeye bas.\n\n"
+                    else "uBlock Origin reklamları, Firefox izleyici koruması da takip kodlarını engelliyor.\n\n" +
+                        "Bir sitede video ya da sayfa düzgün açılmazsa engeli sadece o site için kapatabilirsin.\n\n") +
                         "Bugün toplam: ${Stats.fmt(Stats.todayTotal().toLong())}"
                 )
                 .setPositiveButton("Tamam", null)
-                .show()
+            if (h.isNotEmpty()) {
+                b.setNeutralButton(if (off) "Bu sitede engeli aç" else "Bu sitede engeli kapat") { _, _ ->
+                    toggleExemption()
+                }
+            }
+            b.show()
         }
         urlBar.setOnEditorActionListener { v, id, ev ->
             if (id == EditorInfo.IME_ACTION_GO || (ev != null && ev.keyCode == KeyEvent.KEYCODE_ENTER && ev.action == KeyEvent.ACTION_DOWN)) {
@@ -595,7 +662,7 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- sayaçlar
 
     private fun renderShield() {
-        shield.text = Stats.fmt(pageBlocked.toLong())
+        shield.text = if (isExempt(currentUrl)) "–" else Stats.fmt(pageBlocked.toLong())
     }
 
     private fun renderStats() {

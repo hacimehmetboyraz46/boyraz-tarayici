@@ -27,8 +27,13 @@ object Gecko {
     fun runtime(ctx: Context): GeckoRuntime {
         runtime?.let { return it }
         val cb = ContentBlocking.Settings.Builder()
-            .antiTracking(ContentBlocking.AntiTracking.STRICT)
-            .enhancedTrackingProtectionLevel(ContentBlocking.EtpLevel.STRICT)
+            // Sıkı mod başka sitelerden gelen video oynatıcılarını da kesebiliyor; reklamları zaten uBlock engelliyor.
+            .antiTracking(
+                ContentBlocking.AntiTracking.DEFAULT or
+                    ContentBlocking.AntiTracking.CRYPTOMINING or
+                    ContentBlocking.AntiTracking.FINGERPRINTING
+            )
+            .enhancedTrackingProtectionLevel(ContentBlocking.EtpLevel.DEFAULT)
             .build()
         val settings = GeckoRuntimeSettings.Builder()
             .contentBlocking(cb)
@@ -45,6 +50,11 @@ object Gecko {
     fun whenUblockReady(cb: (WebExtension) -> Unit) {
         val e = ublock
         if (e != null) cb(e) else waiting.add(cb)
+    }
+
+    /** Açma/kapatma sonrası gelen yeni uBlock nesnesini kaydeder. */
+    fun replace(e: WebExtension) {
+        ublock = e
     }
 
     private fun ready(e: WebExtension) {

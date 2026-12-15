@@ -3,6 +3,10 @@ package com.boyraz.tarayici
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.app.SearchManager
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
@@ -68,6 +72,7 @@ class MainActivity : Activity() {
     private lateinit var todayCount: TextView
     private lateinit var allCount: TextView
     private lateinit var nowPlaying: TextView
+    private lateinit var updateBanner: TextView
 
     private lateinit var session: GeckoSession
     private var isTv = false
@@ -110,6 +115,7 @@ class MainActivity : Activity() {
         todayCount = findViewById(R.id.todayCount)
         allCount = findViewById(R.id.allCount)
         nowPlaying = findViewById(R.id.nowPlaying)
+        updateBanner = findViewById(R.id.updateBanner)
 
         // Telefonda araç çubuğu altta (başparmağa yakın), TV'de üstte.
         if (!isTv) {
@@ -126,6 +132,50 @@ class MainActivity : Activity() {
         MediaService.onStopRequested = { runOnUiThread { renderNowPlaying() } }
 
         if (!handleIntent(intent)) showHome()
+
+        // Yeni sürüm denetimi: arka planda 6 saatte bir + her açılışta.
+        Updater.schedule(this)
+        updateBanner.setOnClickListener { Updater.cached(this)?.let { showUpdateDialog(it) } }
+        val f = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(downloadDone, f, RECEIVER_EXPORTED)
+        else registerReceiver(downloadDone, f)
+    }
+
+    private val downloadDone = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            Updater.onDownloadComplete(c, i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1))
+        }
+    }
+
+    private fun checkUpdate() {
+        Thread {
+            val info = Updater.fetch(applicationContext)
+            runOnUiThread { renderUpdate(info) }
+        }.start()
+    }
+
+    private fun renderUpdate(info: Updater.Info?) {
+        if (info == null) {
+            updateBanner.visibility = View.GONE
+            return
+        }
+        updateBanner.text = "Yeni sürüm ${info.tag} mevcut · Neler yeni, güncelle →"
+        updateBanner.visibility = View.VISIBLE
+    }
+
+    private fun showUpdateDialog(info: Updater.Info) {
+        AlertDialog.Builder(this, R.style.Dialog_Boyraz)
+            .setTitle("Yeni sürüm mevcut: ${info.tag}")
+            .setMessage("Bu sürümde güncellenen özellikler:\n\n${info.notes}")
+            .setPositiveButton("Güncelle") { _, _ ->
+                if (Updater.download(this, info)) {
+                    toast("İndiriliyor… Bitince kurulum ekranı açılacak")
+                } else {
+                    toast("\"Bu kaynaktan izin ver\"i aç, sonra tekrar Güncelle'ye bas")
+                }
+            }
+            .setNegativeButton("Sonra", null)
+            .show()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -137,6 +187,8 @@ class MainActivity : Activity() {
         super.onStart()
         session.setActive(true)
         renderNowPlaying()
+        renderUpdate(Updater.cached(this))
+        checkUpdate()
     }
 
     override fun onStop() {
@@ -146,6 +198,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        try { unregisterReceiver(downloadDone) } catch (_: Exception) {}
         Stats.onChange = null
         MediaService.onStopRequested = null
         if (isFinishing) MediaService.stop(this)
@@ -155,6 +208,11 @@ class MainActivity : Activity() {
     private fun handleIntent(i: Intent?): Boolean {
         if (i == null) return false
         return when (i.action) {
+            Updater.ACTION_SHOW -> {
+                showHome()
+                Updater.cached(this)?.let { showUpdateDialog(it) }
+                true
+            }
             Intent.ACTION_VIEW -> {
                 val u = i.dataString ?: return false
                 load(u); true
@@ -595,8 +653,8 @@ class MainActivity : Activity() {
         findViewById<ImageButton>(R.id.homeMic).setOnClickListener { voice() }
         nowPlaying.setOnClickListener { showBrowser() }
         findViewById<TextView>(R.id.hint).text =
-            if (isTv) "Kumanda: ◀ ▶ gez · OK aç · Geri tuşu geri gider · OK'a basılı tut: kutuyu kaldır"
-            else "Bir kutuyu kaldırmak için üstüne basılı tut"
+            (if (isTv) "Kumanda: ◀ ▶ gez · OK aç · Geri tuşu geri gider · OK'a basılı tut: kutuyu kaldır"
+            else "Bir kutuyu kaldırmak için üstüne basılı tut") + "\nSürüm v" + Updater.currentCode(this)
     }
 
     private fun buildGrid() {

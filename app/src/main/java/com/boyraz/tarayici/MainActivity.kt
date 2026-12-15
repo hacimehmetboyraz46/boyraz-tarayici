@@ -315,7 +315,7 @@ class MainActivity : Activity() {
         override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
             this@MainActivity.fullScreen = fullScreen
             toolbar.visibility = if (fullScreen) View.GONE else View.VISIBLE
-            setImmersive(fullScreen)
+            setFullscreenUi(fullScreen)
         }
 
         override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
@@ -874,7 +874,7 @@ class MainActivity : Activity() {
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
-    private fun setImmersive(on: Boolean) {
+    private fun setFullscreenUi(on: Boolean) {
         if (Build.VERSION.SDK_INT < 30) {
             @Suppress("DEPRECATION")
             window.decorView.systemUiVisibility = if (on) {

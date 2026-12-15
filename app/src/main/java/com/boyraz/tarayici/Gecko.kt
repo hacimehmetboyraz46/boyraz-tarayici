@@ -1,0 +1,99 @@
+package com.boyraz.tarayici
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.ContentBlocking
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.WebExtension
+import org.mozilla.geckoview.WebExtensionController
+
+/** Tek Firefox (Gecko) motoru ve içine gömülü uBlock Origin. */
+object Gecko {
+    const val UBO_ID = "uBlock0@raymondhill.net"
+    private const val UBO_XPI =
+        "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi"
+
+    private var runtime: GeckoRuntime? = null
+    var ublock: WebExtension? = null
+        private set
+    private val waiting = mutableListOf<(WebExtension) -> Unit>()
+    private val main = Handler(Looper.getMainLooper())
+    private var installing = false
+
+    fun runtime(ctx: Context): GeckoRuntime {
+        runtime?.let { return it }
+        val cb = ContentBlocking.Settings.Builder()
+            .antiTracking(ContentBlocking.AntiTracking.STRICT)
+            .enhancedTrackingProtectionLevel(ContentBlocking.EtpLevel.STRICT)
+            .build()
+        val settings = GeckoRuntimeSettings.Builder()
+            .contentBlocking(cb)
+            .locales(arrayOf("tr-TR", "tr", "en-US"))
+            .consoleOutput(false)
+            .build()
+        val rt = GeckoRuntime.create(ctx.applicationContext, settings)
+        runtime = rt
+        setupUblock(rt)
+        return rt
+    }
+
+    /** uBlock hazır olunca (hemen ya da kurulumdan sonra) çağrılır. */
+    fun whenUblockReady(cb: (WebExtension) -> Unit) {
+        val e = ublock
+        if (e != null) cb(e) else waiting.add(cb)
+    }
+
+    private fun ready(e: WebExtension) {
+        ublock = e
+        val l = waiting.toList()
+        waiting.clear()
+        l.forEach { it(e) }
+    }
+
+    private fun setupUblock(rt: GeckoRuntime) {
+        val c = rt.webExtensionController
+        c.setPromptDelegate(object : WebExtensionController.PromptDelegate {
+            override fun onInstallPromptRequest(
+                extension: WebExtension,
+                permissions: Array<String>,
+                origins: Array<String>,
+                dataCollectionPermissions: Array<String>,
+            ): GeckoResult<WebExtension.PermissionPromptResponse>? =
+                GeckoResult.fromValue(WebExtension.PermissionPromptResponse(true, true, false))
+
+            override fun onUpdatePrompt(
+                extension: WebExtension,
+                newPermissions: Array<String>,
+                newOrigins: Array<String>,
+                newDataCollectionPermissions: Array<String>,
+            ): GeckoResult<AllowOrDeny>? = GeckoResult.fromValue(AllowOrDeny.ALLOW)
+        })
+        c.list().accept({ list ->
+            val e = list?.firstOrNull { it.id == UBO_ID }
+            if (e != null) {
+                ready(e)
+                c.update(e).accept({ up -> if (up != null) ready(up) }, { })
+            } else {
+                install(c, 0)
+            }
+        }, { install(c, 0) })
+    }
+
+    /** İlk açılışta uBlock Origin'i Mozilla eklenti mağazasından kurar; internet yoksa tekrar dener. */
+    private fun install(c: WebExtensionController, attempt: Int) {
+        if (installing) return
+        installing = true
+        c.install(UBO_XPI).accept({ e ->
+            installing = false
+            if (e != null) ready(e)
+        }, {
+            installing = false
+            val wait = (5_000L * (attempt + 1)).coerceAtMost(60_000L)
+            main.postDelayed({ install(c, attempt + 1) }, wait)
+        })
+    }
+}

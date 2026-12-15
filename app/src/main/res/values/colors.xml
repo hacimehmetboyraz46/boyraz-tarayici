@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ink">#111111</color>
+    <color name="paper">#FFFFFF</color>
+    <color name="concrete">#D8D8D4</color>
+    <color name="field">#F0F0EE</color>
+    <color name="yellow">#FFE600</color>
+    <color name="muted">#BDBDBD</color>
+    <color name="muted_dark">#555555</color>
+    <color name="track">#333333</color>
+</resources>

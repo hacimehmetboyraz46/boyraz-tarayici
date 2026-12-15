@@ -47,6 +47,7 @@ import org.mozilla.geckoview.ScreenLength
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 import org.mozilla.geckoview.WebResponse
+import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.Locale
 import kotlin.math.min
@@ -141,7 +142,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         // Video/müzik çalıyorsa sayfayı uyutma: ses arka planda devam etsin.
-        if (!MediaService.playing) session.setActive(false)
+        if (!MediaService.playing && !pagePlaying) session.setActive(false)
     }
 
     override fun onDestroy() {
@@ -205,6 +206,10 @@ class MainActivity : Activity() {
         gecko.setSession(session)
         val s = session
         Gecko.whenUblockReady { ext -> s.webExtensionController.setActionDelegate(ext, ublockBadge) }
+        Gecko.whenBgplayReady { ext ->
+            ext.setMessageDelegate(pageMedia, "boyraz")
+            s.webExtensionController.setMessageDelegate(ext, pageMedia, "boyraz")
+        }
     }
 
     private fun restartSession() {
@@ -212,6 +217,39 @@ class MainActivity : Activity() {
         try { session.close() } catch (_: Exception) {}
         setupSession()
         if (currentUrl.startsWith("http")) session.loadUri(currentUrl)
+    }
+
+    /** Sayfadaki video/ses oynayınca ya da durunca yardımcı eklentiden gelen haber. */
+    private var pagePlaying = false
+
+    private val pageMedia = object : WebExtension.MessageDelegate {
+        override fun onMessage(
+            nativeApp: String,
+            message: Any,
+            sender: WebExtension.MessageSender,
+        ): GeckoResult<Any>? {
+            val o = message as? JSONObject ?: return null
+            val title = o.optString("title")
+            if (title.isNotBlank() && MediaService.title.isBlank()) MediaService.title = title
+            when (o.optString("t")) {
+                "play" -> if (!pagePlaying) {
+                    pagePlaying = true
+                    MediaService.playing = true
+                    askNotificationPermission()
+                    MediaService.start(this@MainActivity)
+                    keepScreenOn(true)
+                    renderNowPlaying()
+                }
+                "pause" -> if (pagePlaying) {
+                    pagePlaying = false
+                    if (MediaService.media == null) MediaService.playing = false
+                    MediaService.refresh(this@MainActivity)
+                    keepScreenOn(MediaService.playing)
+                    renderNowPlaying()
+                }
+            }
+            return null
+        }
     }
 
     /** uBlock Origin'in simgesindeki sayı = bu sayfada engellediği reklam sayısı. */
@@ -709,7 +747,7 @@ class MainActivity : Activity() {
     }
 
     private fun renderNowPlaying() {
-        val on = MediaService.media != null && MediaService.playing
+        val on = MediaService.playing || pagePlaying
         nowPlaying.visibility = if (on) View.VISIBLE else View.GONE
         if (on) {
             val t = MediaService.title

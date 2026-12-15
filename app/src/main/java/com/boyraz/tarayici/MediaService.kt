@@ -52,10 +52,11 @@ class MediaService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            A_PLAY -> media?.play()
-            A_PAUSE -> media?.pause()
+            A_PLAY -> { media?.play(); if (media != null) playing = true }
+            A_PAUSE -> { media?.pause(); if (media != null) playing = false }
             A_STOP -> {
                 media?.pause()
+                playing = false
                 onStopRequested?.invoke()
                 stopSelf()
                 return START_NOT_STICKY
@@ -93,7 +94,7 @@ class MediaService : Service() {
             this, 1, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        val toggle = if (playing) {
+        val toggle = if (media == null) null else if (playing) {
             Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_pause), "Duraklat", pi(A_PAUSE, 2)).build()
         } else {
             Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_play), "Oynat", pi(A_PLAY, 3)).build()
@@ -105,9 +106,14 @@ class MediaService : Service() {
             .setContentText(if (playing) "Arka planda çalıyor" else "Duraklatıldı")
             .setContentIntent(open)
             .setOngoing(playing)
-            .addAction(toggle)
-            .addAction(stop)
-            .setStyle(Notification.MediaStyle().setShowActionsInCompactView(0, 1))
+            // Sayfa medya bilgisini vermiyorsa düğmeler çalışmaz; o zaman bildirime basınca uygulama açılır.
+            .apply {
+                if (toggle != null) {
+                    addAction(toggle)
+                    addAction(stop)
+                    setStyle(Notification.MediaStyle().setShowActionsInCompactView(0, 1))
+                }
+            }
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .build()
     }

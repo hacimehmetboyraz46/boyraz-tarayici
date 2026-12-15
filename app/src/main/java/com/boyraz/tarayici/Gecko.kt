@@ -43,7 +43,27 @@ object Gecko {
         val rt = GeckoRuntime.create(ctx.applicationContext, settings)
         runtime = rt
         setupUblock(rt)
+        rt.webExtensionController
+            .ensureBuiltIn("resource://android/assets/bgplay/", "bgplay@boyraz.tarayici")
+            .accept({ e -> if (e != null) bgReady(e) }, { })
         return rt
+    }
+
+    /** Arka planda oynatma yardımcısı (içe gömülü küçük eklenti). */
+    var bgplay: WebExtension? = null
+        private set
+    private val bgWaiting = mutableListOf<(WebExtension) -> Unit>()
+
+    fun whenBgplayReady(cb: (WebExtension) -> Unit) {
+        val e = bgplay
+        if (e != null) cb(e) else bgWaiting.add(cb)
+    }
+
+    private fun bgReady(e: WebExtension) {
+        bgplay = e
+        val l = bgWaiting.toList()
+        bgWaiting.clear()
+        l.forEach { it(e) }
     }
 
     /** uBlock hazır olunca (hemen ya da kurulumdan sonra) çağrılır. */

@@ -109,6 +109,8 @@ class MainActivity : Activity() {
     private var playingSession: GeckoSession? = null
     private var isTv = false
     private var fullScreen = false
+    /** Adres kutusunda en son uygulamanın gösterdiği yazı (kullanıcı değiştirdi mi anlamak için). */
+    private var shownUrl = ""
     private val tr = Locale("tr", "TR")
     private val d by lazy { resources.displayMetrics.density }
 
@@ -450,6 +452,7 @@ class MainActivity : Activity() {
         gecko.setSession(t.s)
         t.s.setActive(true)
         urlBar.setText(displayUrl(t.url))
+        shownUrl = urlBar.text.toString()
         if (browser.visibility == View.VISIBLE) loadPending()
         renderShield()
         renderTabCount()
@@ -707,7 +710,9 @@ class MainActivity : Activity() {
             t.url = url ?: ""
             if (!t.priv) History.add(this@MainActivity, t.url, null)
             if (t === cur) {
-                if (!urlBar.hasFocus()) urlBar.setText(displayUrl(t.url))
+                // TV'de odak adres kutusunda kalabiliyor: kullanıcı yazmıyorsa yine de güncelle.
+                if (!urlBar.hasFocus() || urlBar.text.toString() == shownUrl) urlBar.setText(displayUrl(t.url))
+                shownUrl = urlBar.text.toString()
                 renderShield()
                 renderDownloadBtn()
             }
@@ -937,6 +942,7 @@ class MainActivity : Activity() {
         cur.url = url
         showBrowser()
         urlBar.setText(displayUrl(url))
+        shownUrl = urlBar.text.toString()
         session.loadUri(url)
     }
 

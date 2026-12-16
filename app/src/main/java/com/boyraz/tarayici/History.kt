@@ -1,0 +1,65 @@
+package com.boyraz.tarayici
+
+import android.content.Context
+import android.net.Uri
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class Visit(val url: String, val title: String, val time: Long)
+
+/** Gezinti geçmişi: en yeni üstte, aynı adres bir kez, en fazla 300 kayıt. */
+object History {
+    private const val MAX = 300
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("history", Context.MODE_PRIVATE)
+
+    fun load(ctx: Context): MutableList<Visit> {
+        val raw = prefs(ctx).getString("list", null) ?: return mutableListOf()
+        return try {
+            val a = JSONArray(raw)
+            MutableList(a.length()) { i ->
+                val o = a.getJSONObject(i)
+                Visit(o.getString("u"), o.optString("t"), o.optLong("z"))
+            }
+        } catch (e: Exception) {
+            mutableListOf()
+        }
+    }
+
+    private fun save(ctx: Context, list: List<Visit>) {
+        val a = JSONArray()
+        list.take(MAX).forEach { a.put(JSONObject().put("u", it.url).put("t", it.title).put("z", it.time)) }
+        prefs(ctx).edit().putString("list", a.toString()).apply()
+    }
+
+    private fun worth(url: String): Boolean = url.startsWith("http://") || url.startsWith("https://")
+
+    fun add(ctx: Context, url: String, title: String?) {
+        if (!worth(url)) return
+        val list = load(ctx)
+        val old = list.firstOrNull { it.url == url }
+        list.removeAll { it.url == url }
+        list.add(0, Visit(url, title?.takeIf { it.isNotBlank() } ?: old?.title ?: "", System.currentTimeMillis()))
+        save(ctx, list)
+    }
+
+    fun setTitle(ctx: Context, url: String, title: String?) {
+        if (!worth(url) || title.isNullOrBlank()) return
+        val list = load(ctx)
+        val i = list.indexOfFirst { it.url == url }
+        if (i < 0) return
+        list[i] = list[i].copy(title = title)
+        save(ctx, list)
+    }
+
+    fun clear(ctx: Context) = prefs(ctx).edit().remove("list").apply()
+
+    fun host(url: String): String =
+        (Uri.parse(url).host ?: url).removePrefix("www.").removePrefix("m.")
+
+    /** Ana ekran için: her siteden en son girilen sayfa, en fazla [n] tane. */
+    fun recentSites(ctx: Context, n: Int): List<Visit> {
+        val seen = HashSet<String>()
+        return load(ctx).filter { seen.add(host(it.url)) }.take(n)
+    }
+}

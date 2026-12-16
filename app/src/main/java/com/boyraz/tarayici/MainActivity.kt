@@ -72,14 +72,39 @@ class MainActivity : Activity() {
     private lateinit var nowPlaying: TextView
     private lateinit var updateBanner: TextView
 
-    private lateinit var session: GeckoSession
+    private lateinit var tabCount: TextView
+    private lateinit var recent: LinearLayout
+    private lateinit var recentTitle: View
+
+    /** Bir sekme: kendi Gecko oturumu ve sayfa durumu. */
+    private class Tab(val s: GeckoSession) {
+        var url = ""
+        var title: String? = null
+        var canGoBack = false
+        var scrollY = 0
+        var pageBlocked = 0
+        var badge = 0
+        var pending: String? = null
+    }
+
+    private val tabs = mutableListOf<Tab>()
+    private lateinit var cur: Tab
+    private val session: GeckoSession get() = cur.s
+    private var canGoBack: Boolean
+        get() = cur.canGoBack
+        set(v) { cur.canGoBack = v }
+    private var scrollY: Int
+        get() = cur.scrollY
+        set(v) { cur.scrollY = v }
+    private var currentUrl: String
+        get() = cur.url
+        set(v) { cur.url = v }
+    private val currentTitle: String? get() = cur.title
+    private var pageBlocked: Int
+        get() = cur.pageBlocked
+        set(v) { cur.pageBlocked = v }
+    private var playingSession: GeckoSession? = null
     private var isTv = false
-    private var canGoBack = false
-    private var scrollY = 0
-    private var currentUrl = ""
-    private var currentTitle: String? = null
-    private var pageBlocked = 0
-    private var badge = 0
     private var fullScreen = false
     private val tr = Locale("tr", "TR")
     private val d by lazy { resources.displayMetrics.density }
@@ -112,19 +137,29 @@ class MainActivity : Activity() {
         dateLine = findViewById(R.id.dateLine)
         nowPlaying = findViewById(R.id.nowPlaying)
         updateBanner = findViewById(R.id.updateBanner)
+        tabCount = findViewById(R.id.btnTabs)
+        recent = findViewById(R.id.recent)
+        recentTitle = findViewById(R.id.recentTitle)
 
         // Telefonda araç çubuğu altta (başparmağa yakın), TV'de üstte.
         if (!isTv) {
             browser.removeView(toolbar)
             browser.addView(toolbar)
+            // Telefonda yer dar: yenile ve mikrofon menüde.
+            findViewById<View>(R.id.btnReload).visibility = View.GONE
+            findViewById<View>(R.id.btnMic).visibility = View.GONE
         }
 
-        setupSession()
+        restoreTabs()
         setupToolbar()
         setupHome()
         MediaService.onStopRequested = { runOnUiThread { renderNowPlaying() } }
 
         if (!handleIntent(intent)) showHome()
+        if (!getSharedPreferences("app", MODE_PRIVATE).getBoolean("introSeen", false)) showIntro()
+
+        // TV: telefondan gönderilen adresleri dinle.
+        if (isTv) Cast.startServer(this) { url -> openFromPhone(url) }
 
         // Yeni sürüm denetimi: arka planda 6 saatte bir + her açılışta.
         Updater.schedule(this)
@@ -186,6 +221,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        saveTabs()
         // Video/müzik çalıyorsa sayfayı uyutma: ses arka planda devam etsin.
         if (!MediaService.playing && !pagePlaying) session.setActive(false)
     }
@@ -194,6 +230,7 @@ class MainActivity : Activity() {
         try { unregisterReceiver(downloadDone) } catch (_: Exception) {}
         Stats.onChange = null
         MediaService.onStopRequested = null
+        if (isTv) Cast.stopServer(this)
         if (isFinishing) MediaService.stop(this)
         super.onDestroy()
     }
@@ -220,23 +257,25 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- tarayıcı motoru
 
-    private fun setupSession() {
+    private fun tabOf(s: GeckoSession?): Tab? = tabs.firstOrNull { it.s === s }
+
+    private fun newSession(): GeckoSession {
         val rt = Gecko.runtime(this)
-        session = GeckoSession(
+        val s = GeckoSession(
             GeckoSessionSettings.Builder()
                 .useTrackingProtection(true)
                 .suspendMediaWhenInactive(false)
                 .build()
         )
-        session.setNavigationDelegate(nav)
-        session.setProgressDelegate(progressDelegate)
-        session.setContentDelegate(contentDelegate)
-        session.setScrollDelegate(object : GeckoSession.ScrollDelegate {
+        s.setNavigationDelegate(nav)
+        s.setProgressDelegate(progressDelegate)
+        s.setContentDelegate(contentDelegate)
+        s.setScrollDelegate(object : GeckoSession.ScrollDelegate {
             override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
-                this@MainActivity.scrollY = scrollY
+                tabOf(session)?.scrollY = scrollY
             }
         })
-        session.setContentBlockingDelegate(object : ContentBlocking.Delegate {
+        s.setContentBlockingDelegate(object : ContentBlocking.Delegate {
             override fun onContentBlocked(session: GeckoSession, event: ContentBlocking.BlockEvent) {
                 val c = event.antiTrackingCategory
                 if (c == 0) return
@@ -245,29 +284,125 @@ class MainActivity : Activity() {
                     c and ContentBlocking.AntiTracking.ANALYTIC != 0 -> Stats.TRACK
                     else -> Stats.OTHER
                 }
-                pageBlocked++
+                tabOf(session)?.let { it.pageBlocked++ }
                 Stats.add(kind, 1)
-                renderShield()
             }
         })
-        session.setPermissionDelegate(permissions)
-        session.setPromptDelegate(Prompts(this))
-        session.setMediaSessionDelegate(media)
-        session.open(rt)
-        gecko.setSession(session)
-        val s = session
-        Gecko.whenUblockReady { ext -> s.webExtensionController.setActionDelegate(ext, ublockBadge) }
+        s.setPermissionDelegate(permissions)
+        s.setPromptDelegate(Prompts(this))
+        s.setMediaSessionDelegate(media)
+        s.open(rt)
+        Gecko.whenUblockReady { ext -> s.webExtensionController.setActionDelegate(Gecko.ublock ?: ext, ublockBadge) }
         Gecko.whenBgplayReady { ext ->
             ext.setMessageDelegate(pageMedia, "boyraz")
             s.webExtensionController.setMessageDelegate(ext, pageMedia, "boyraz")
         }
+        return s
     }
 
-    private fun restartSession() {
+    private fun addTab(url: String?): Tab {
+        val t = Tab(newSession())
+        if (url != null && url.startsWith("http")) {
+            t.pending = url
+            t.url = url
+        }
+        tabs.add(t)
+        renderTabCount()
+        return t
+    }
+
+    private fun switchTo(t: Tab) {
+        if (::cur.isInitialized && cur !== t) {
+            // Arkada video/müzik çalan sekmeyi uyutma.
+            if (playingSession !== cur.s) cur.s.setActive(false)
+        }
+        cur = t
         try { gecko.releaseSession() } catch (_: Exception) {}
-        try { session.close() } catch (_: Exception) {}
-        setupSession()
-        if (currentUrl.startsWith("http")) session.loadUri(currentUrl)
+        gecko.setSession(t.s)
+        t.s.setActive(true)
+        urlBar.setText(displayUrl(t.url))
+        if (browser.visibility == View.VISIBLE) loadPending()
+        renderShield()
+        renderTabCount()
+    }
+
+    private fun loadPending() {
+        val p = cur.pending ?: return
+        cur.pending = null
+        session.loadUri(p)
+    }
+
+    private fun closeTab(t: Tab) {
+        val i = tabs.indexOf(t)
+        if (i < 0) return
+        tabs.removeAt(i)
+        if (t === cur) {
+            if (tabs.isEmpty()) {
+                addTab(null)
+                switchTo(tabs[0])
+                showHome()
+            } else {
+                switchTo(tabs[min(i, tabs.size - 1)])
+            }
+        }
+        if (playingSession === t.s) {
+            playingSession = null
+            pagePlaying = false
+            MediaService.media = null
+            MediaService.playing = false
+            MediaService.stop(this)
+            renderNowPlaying()
+        }
+        try { t.s.close() } catch (_: Exception) {}
+        renderTabCount()
+        if (home.visibility == View.VISIBLE) buildRecent()
+    }
+
+    private fun restartTab(t: Tab) {
+        val i = tabs.indexOf(t)
+        if (i < 0) return
+        val wasCur = t === cur
+        if (wasCur) try { gecko.releaseSession() } catch (_: Exception) {}
+        try { t.s.close() } catch (_: Exception) {}
+        val nt = Tab(newSession())
+        nt.url = t.url
+        nt.title = t.title
+        tabs[i] = nt
+        if (wasCur) {
+            cur = nt
+            gecko.setSession(nt.s)
+            nt.s.setActive(true)
+            if (nt.url.startsWith("http")) nt.s.loadUri(nt.url)
+        } else if (nt.url.startsWith("http")) {
+            nt.pending = nt.url
+        }
+    }
+
+    /** Açık sekmeleri kaydeder; uygulama yeniden açılınca geri gelirler. */
+    private fun saveTabs() {
+        val a = org.json.JSONArray()
+        tabs.forEach { a.put(it.pending ?: it.url) }
+        getSharedPreferences("app", MODE_PRIVATE).edit()
+            .putString("tabs", a.toString())
+            .putInt("tabCur", tabs.indexOf(cur).coerceAtLeast(0))
+            .apply()
+    }
+
+    private fun restoreTabs() {
+        val p = getSharedPreferences("app", MODE_PRIVATE)
+        val urls = try {
+            val a = org.json.JSONArray(p.getString("tabs", "[]"))
+            List(a.length()) { a.optString(it) }
+        } catch (e: Exception) {
+            emptyList()
+        }
+        urls.take(20).forEach { addTab(it) }
+        if (tabs.isEmpty()) addTab(null)
+        switchTo(tabs[p.getInt("tabCur", 0).coerceIn(0, tabs.size - 1)])
+    }
+
+    private fun renderTabCount() {
+        if (::tabCount.isInitialized) tabCount.text = if (tabs.size > 99) "∞" else tabs.size.toString()
     }
 
     /** Sayfadaki video/ses oynayınca ya da durunca yardımcı eklentiden gelen haber. */
@@ -285,6 +420,7 @@ class MainActivity : Activity() {
             when (o.optString("t")) {
                 "play" -> if (!pagePlaying) {
                     pagePlaying = true
+                    sender.session?.let { playingSession = it }
                     MediaService.playing = true
                     askNotificationPermission()
                     MediaService.start(this@MainActivity)
@@ -310,13 +446,13 @@ class MainActivity : Activity() {
             session: GeckoSession?,
             action: WebExtension.Action,
         ) {
+            val t = tabOf(session) ?: return
             val n = parseBadge(action.badgeText)
-            val add = if (n >= badge) n - badge else n
-            badge = n
+            val add = if (n >= t.badge) n - t.badge else n
+            t.badge = n
             if (add > 0) {
-                pageBlocked += add
+                t.pageBlocked += add
                 Stats.add(Stats.AD, add)
-                renderShield()
             }
         }
     }
@@ -354,7 +490,7 @@ class MainActivity : Activity() {
         r.accept({ ne ->
             if (ne != null) {
                 Gecko.replace(ne)
-                session.webExtensionController.setActionDelegate(ne, ublockBadge)
+                tabs.forEach { it.s.webExtensionController.setActionDelegate(ne, ublockBadge) }
             }
             then()
         }, { then() })
@@ -387,12 +523,17 @@ class MainActivity : Activity() {
             perms: MutableList<PermissionDelegate.ContentPermission>,
             hasUserGesture: Boolean,
         ) {
-            currentUrl = url ?: ""
-            if (!urlBar.hasFocus()) urlBar.setText(displayUrl(currentUrl))
+            val t = tabOf(session) ?: return
+            t.url = url ?: ""
+            History.add(this@MainActivity, t.url, null)
+            if (t === cur) {
+                if (!urlBar.hasFocus()) urlBar.setText(displayUrl(t.url))
+                renderShield()
+            }
         }
 
         override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
-            this@MainActivity.canGoBack = canGoBack
+            tabOf(session)?.canGoBack = canGoBack
         }
 
         override fun onLoadRequest(
@@ -430,36 +571,42 @@ class MainActivity : Activity() {
         }
 
         override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
-            this@MainActivity.session.loadUri(uri)
+            session.loadUri(uri)
             return null
         }
     }
 
     private val progressDelegate = object : GeckoSession.ProgressDelegate {
         override fun onPageStart(session: GeckoSession, url: String) {
-            pageBlocked = 0
-            badge = 0
+            val t = tabOf(session) ?: return
+            t.pageBlocked = 0
+            t.badge = 0
+            if (t !== cur) return
             renderShield()
             progress.progress = 5
             progress.visibility = View.VISIBLE
         }
 
         override fun onProgressChange(session: GeckoSession, progress: Int) {
+            if (session !== cur.s) return
             this@MainActivity.progress.progress = progress
             if (progress >= 100) this@MainActivity.progress.visibility = View.GONE
         }
 
         override fun onPageStop(session: GeckoSession, success: Boolean) {
-            progress.visibility = View.GONE
+            if (session === cur.s) progress.visibility = View.GONE
         }
     }
 
     private val contentDelegate = object : GeckoSession.ContentDelegate {
         override fun onTitleChange(session: GeckoSession, title: String?) {
-            currentTitle = title
+            val t = tabOf(session) ?: return
+            t.title = title
+            History.setTitle(this@MainActivity, t.url, title)
         }
 
         override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
+            if (session !== cur.s) return
             this@MainActivity.fullScreen = fullScreen
             toolbar.visibility = if (fullScreen) View.GONE else View.VISIBLE
             setFullscreenUi(fullScreen)
@@ -476,15 +623,15 @@ class MainActivity : Activity() {
         }
 
         override fun onCloseRequest(session: GeckoSession) {
-            showHome()
+            tabOf(session)?.let { closeTab(it) }
         }
 
         override fun onCrash(session: GeckoSession) {
-            restartSession()
+            tabOf(session)?.let { restartTab(it) }
         }
 
         override fun onKill(session: GeckoSession) {
-            restartSession()
+            tabOf(session)?.let { restartTab(it) }
         }
     }
 
@@ -530,6 +677,7 @@ class MainActivity : Activity() {
         }
 
         override fun onPlay(session: GeckoSession, mediaSession: MediaSession) {
+            playingSession = session
             MediaService.media = mediaSession
             MediaService.playing = true
             askNotificationPermission()
@@ -556,6 +704,7 @@ class MainActivity : Activity() {
         renderDate()
         renderNowPlaying()
         buildGrid()
+        buildRecent()
         if (isTv) grid.post { grid.getChildAt(0)?.requestFocus() }
     }
 
@@ -566,11 +715,14 @@ class MainActivity : Activity() {
             cursor.visibility = View.VISIBLE
             cursor.post { cursor.centerIfUnset() }
         }
+        loadPending()
         gecko.requestFocus()
     }
 
     private fun load(url: String) {
         hideKeyboard()
+        cur.pending = null
+        cur.url = url
         showBrowser()
         urlBar.setText(displayUrl(url))
         session.loadUri(url)
@@ -600,9 +752,8 @@ class MainActivity : Activity() {
         findViewById<ImageButton>(R.id.btnHome).setOnClickListener { showHome() }
         findViewById<ImageButton>(R.id.btnReload).setOnClickListener { session.reload() }
         findViewById<ImageButton>(R.id.btnMic).setOnClickListener { voice() }
-        findViewById<ImageButton>(R.id.btnStar).setOnClickListener {
-            addFavoriteDialog(currentUrl, currentTitle)
-        }
+        tabCount.setOnClickListener { tabsDialog() }
+        findViewById<ImageButton>(R.id.btnMenu).setOnClickListener { menuDialog() }
         shield.setOnClickListener {
             val h = hostOf(currentUrl)
             val off = isExempt(currentUrl)
@@ -643,7 +794,10 @@ class MainActivity : Activity() {
             } else false
         }
         findViewById<ImageButton>(R.id.homeMic).setOnClickListener { voice() }
-        nowPlaying.setOnClickListener { showBrowser() }
+        nowPlaying.setOnClickListener {
+            tabOf(playingSession)?.let { if (it !== cur) switchTo(it) }
+            showBrowser()
+        }
         findViewById<TextView>(R.id.hint).text =
             (if (isTv) "Kumanda: ◀ ▶ gez · OK aç · Geri tuşu geri gider · OK'a basılı tut: kutuyu kaldır"
             else "Bir kutuyu kaldırmak için üstüne basılı tut") + "\nSürüm v" + Updater.currentCode(this)
@@ -775,6 +929,316 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---------------------------------------------------------------- menü ve sekmeler
+
+    private fun dialog() = AlertDialog.Builder(this, R.style.Dialog_Boyraz)
+
+    private fun menuDialog() {
+        val pct = (Gecko.fontFactor(this) * 100).toInt()
+        val items = mutableListOf<Pair<String, () -> Unit>>(
+            "Yeni sekme" to { addTab(null); switchTo(tabs.last()); showHome() },
+            "Sekmeler (${tabs.size})" to { tabsDialog() },
+            "Yenile" to { session.reload() },
+            "Sesli ara" to { voice() },
+            "Sık açtıklarına ekle" to { addFavoriteDialog(currentUrl, currentTitle) },
+            "Geçmiş" to { historyDialog() },
+            "Yazı boyutu (%$pct)" to { fontDialog() },
+        )
+        if (!isTv) items.add(1, "TV'de aç" to { castToTv(currentUrl) })
+        items.add("Tanıtım: neler yapabilirim?" to { showIntro() })
+        dialog()
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
+            .show()
+    }
+
+    private fun tabsDialog() {
+        val p = (8 * d).toInt()
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(p * 2, p, p * 2, 0)
+        }
+        val dlg = dialog()
+            .setTitle("Açık sekmeler")
+            .setView(android.widget.ScrollView(this).apply { addView(list) })
+            .setPositiveButton("Yeni sekme") { _, _ -> addTab(null); switchTo(tabs.last()); showHome() }
+            .setNegativeButton("Kapat", null)
+            .create()
+        fun fill() {
+            list.removeAllViews()
+            tabs.forEach { t ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                val name = TextView(this).apply {
+                    val title = t.title?.takeIf { it.isNotBlank() } ?: if (t.url.startsWith("http")) History.host(t.url) else "Boş sekme"
+                    text = (if (t === cur) "● " else "") + title +
+                        (if (t.url.startsWith("http")) "\n" + History.host(t.url) else "")
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(p * 2, p + p / 2, p * 2, p + p / 2)
+                    setBackgroundResource(R.drawable.tile_bg)
+                    isFocusable = true
+                    isClickable = true
+                    setOnClickListener {
+                        dlg.dismiss()
+                        switchTo(t)
+                        if (t.url.startsWith("http")) showBrowser() else showHome()
+                    }
+                }
+                val close = TextView(this).apply {
+                    text = "✕"
+                    gravity = Gravity.CENTER
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                    setBackgroundResource(R.drawable.btn_plain)
+                    contentDescription = "Sekmeyi kapat"
+                    isFocusable = true
+                    isClickable = true
+                    setOnClickListener {
+                        closeTab(t)
+                        fill()
+                    }
+                }
+                row.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(close, LinearLayout.LayoutParams((48 * d).toInt(), (48 * d).toInt()).apply {
+                    marginStart = p
+                })
+                list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = p })
+            }
+        }
+        fill()
+        dlg.show()
+    }
+
+    private fun historyDialog() {
+        val items = History.load(this).take(150)
+        if (items.isEmpty()) {
+            toast("Geçmiş boş")
+            return
+        }
+        val f = java.text.SimpleDateFormat("d MMM HH:mm", tr)
+        val labels = items.map {
+            (it.title.ifBlank { History.host(it.url) }) + "\n" + History.host(it.url) + " · " + f.format(java.util.Date(it.time))
+        }.toTypedArray()
+        dialog()
+            .setTitle("Geçmiş")
+            .setItems(labels) { _, i -> load(items[i].url) }
+            .setNeutralButton("Geçmişi temizle") { _, _ ->
+                dialog()
+                    .setTitle("Tüm geçmiş silinsin mi?")
+                    .setPositiveButton("Sil") { _, _ ->
+                        History.clear(this)
+                        if (home.visibility == View.VISIBLE) buildRecent()
+                        toast("Geçmiş temizlendi")
+                    }
+                    .setNegativeButton("Vazgeç", null)
+                    .show()
+            }
+            .setNegativeButton("Kapat", null)
+            .show()
+    }
+
+    private fun fontDialog() {
+        val steps = Gecko.FONT_STEPS
+        val now = Gecko.fontFactor(this)
+        val sel = steps.indexOfFirst { kotlin.math.abs(it - now) < 0.01f }
+        val labels = steps.map { "%" + (it * 100).toInt() + if (it == 1f) " (normal)" else "" }.toTypedArray()
+        dialog()
+            .setTitle("Sayfa yazı boyutu")
+            .setSingleChoiceItems(labels, sel) { dlg, i ->
+                Gecko.setFontFactor(this, steps[i])
+                if (currentUrl.startsWith("http")) session.reload()
+                dlg.dismiss()
+            }
+            .setNegativeButton("Kapat", null)
+            .show()
+    }
+
+    /** Ana ekrandaki "Son girdiklerin" şeridi. */
+    private fun buildRecent() {
+        recent.removeAllViews()
+        fun chip(label: String, click: () -> Unit) {
+            recent.addView(TextView(this).apply {
+                text = label
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                maxLines = 1
+                maxWidth = (240 * d).toInt()
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setBackgroundResource(R.drawable.pill)
+                val h = (18 * d).toInt()
+                val v = (11 * d).toInt()
+                setPadding(h, v, h, v)
+                isFocusable = true
+                isClickable = true
+                setOnClickListener { click() }
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (10 * d).toInt() })
+        }
+        if (tabs.size > 1) chip("▣  ${tabs.size} açık sekme") { tabsDialog() }
+        val sites = History.recentSites(this, 8)
+        sites.forEach { v -> chip(v.title.ifBlank { History.host(v.url) }) { load(v.url) } }
+        if (sites.isNotEmpty()) chip("Geçmiş →") { historyDialog() }
+        val show = recent.childCount > 0
+        recentTitle.visibility = if (show) View.VISIBLE else View.GONE
+        (recent.parent as View).visibility = if (show) View.VISIBLE else View.GONE
+    }
+
+    // ---------------------------------------------------------------- telefondan TV'ye
+
+    /** Telefonda: bu sayfayı evdeki TV'de açar. */
+    private fun castToTv(url: String) {
+        if (!url.startsWith("http")) {
+            toast("Önce bir sayfa aç")
+            return
+        }
+        toast("TV aranıyor…")
+        Cast.findTvs(this) { list ->
+            when (list.size) {
+                0 -> dialog()
+                    .setTitle("TV bulunamadı")
+                    .setMessage("TV'de Boyraz Tarayıcı açık olmalı ve telefonla aynı Wi-Fi ağına bağlı olmalı.")
+                    .setPositiveButton("Tamam", null)
+                    .show()
+                1 -> sendToTv(list[0], url)
+                else -> dialog()
+                    .setTitle("Hangi TV?")
+                    .setItems(list.map { it.name }.toTypedArray()) { _, i -> sendToTv(list[i], url) }
+                    .show()
+            }
+        }
+    }
+
+    private fun sendToTv(tv: Cast.Tv, url: String) {
+        Cast.send(tv, url) { ok -> toast(if (ok) "TV'de açıldı" else "TV'ye gönderilemedi, tekrar dene") }
+    }
+
+    /** TV'de: telefondan gelen adresi yeni sekmede açar. */
+    private fun openFromPhone(url: String) {
+        val t = addTab(null)
+        switchTo(t)
+        load(url)
+        toast("Telefondan geldi")
+        try {
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        } catch (_: Exception) {}
+    }
+
+    // ---------------------------------------------------------------- tanıtım
+
+    private var closeIntro: (() -> Unit)? = null
+
+    private data class Slide(val icon: Int, val title: String, val text: String)
+
+    private fun showIntro() {
+        val slides = listOf(
+            Slide(R.drawable.ic_shield, "Reklamsız internet",
+                "Boyraz Tarayıcı, Firefox motoru ve içindeki uBlock Origin ile reklamları, açılır pencereleri " +
+                    "ve sizi takip eden kodları sayfa açılmadan engeller. \"Çerezleri kabul et\" pencereleri de çıkmaz."),
+            Slide(R.drawable.ic_play, "Video ve müzik arkada çalsın",
+                "Uygulamadan çıksanız da ekran kapansa da ses devam eder. Bildirimden durdurup başlatabilirsiniz. " +
+                    "YouTube'daki sponsor ve tanıtım kısımları kendiliğinden atlanır."),
+            Slide(R.drawable.ic_mic, "Konuşarak arayın",
+                "Mikrofon düğmesine basıp ne açmak istediğinizi söyleyin: \"YouTube\", \"hava durumu\" ya da " +
+                    "herhangi bir soru. TV'de kumandanın mikrofon tuşu da çalışır."),
+            Slide(R.drawable.ic_home, if (isTv) "Telefondan TV'ye" else "Sekmeler, geçmiş, TV'ye gönder",
+                (if (isTv) "Telefonda bulduğunuz videoyu, telefondaki Boyraz Tarayıcı'dan ya da YouTube'un \"Paylaş\" " +
+                    "düğmesinden \"TV'de aç\"ı seçerek bu TV'de açabilirsiniz. "
+                else "Menüden \"TV'de aç\" ile sayfayı evdeki TV'ye gönderin; YouTube'un \"Paylaş\" listesinde de vardır. ") +
+                    "Birden çok sekme açık kalır, geçmiş ana ekranda durur, yazı boyutunu menüden büyütebilirsiniz."),
+        )
+        val root = window.decorView as ViewGroup
+        val p = (24 * d).toInt()
+        val overlay = android.widget.FrameLayout(this).apply {
+            setBackgroundResource(R.drawable.home_bg)
+            isClickable = true
+            isFocusable = false
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.glass_card)
+            setPadding(p + p / 3, p + p / 3, p + p / 3, p)
+        }
+        val icon = android.widget.ImageView(this).apply {
+            setBackgroundResource(R.drawable.icon_circle)
+            val ip = (16 * d).toInt()
+            setPadding(ip, ip, ip, ip)
+        }
+        val title = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
+            typeface = resources.getFont(R.font.inter_xbold)
+        }
+        val body = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            setLineSpacing(0f, 1.3f)
+            setTextColor(getColor(R.color.muted))
+        }
+        val dots = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(getColor(R.color.accent_soft))
+            letterSpacing = 0.3f
+        }
+        val skip = TextView(this).apply {
+            text = "Atla"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextColor(getColor(R.color.muted))
+            setBackgroundResource(R.drawable.btn_plain)
+            setPadding(p, (12 * d).toInt(), p, (12 * d).toInt())
+            isFocusable = true
+            isClickable = true
+        }
+        val next = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            typeface = resources.getFont(R.font.inter_xbold)
+            setTextColor(0xFFFFFFFF.toInt())
+            setBackgroundResource(R.drawable.btn_yellow)
+            setPadding(p + p / 2, (13 * d).toInt(), p + p / 2, (13 * d).toInt())
+            isFocusable = true
+            isClickable = true
+        }
+        var i = 0
+        fun close() {
+            getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("introSeen", true).apply()
+            root.removeView(overlay)
+            closeIntro = null
+            home.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+            browser.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+            if (isTv && home.visibility == View.VISIBLE) grid.post { grid.getChildAt(0)?.requestFocus() }
+        }
+        fun render() {
+            val sl = slides[i]
+            icon.setImageResource(sl.icon)
+            title.text = sl.title
+            body.text = sl.text
+            dots.text = slides.indices.joinToString(" ") { if (it == i) "●" else "○" }
+            next.text = if (i == slides.size - 1) "Başla" else "İleri"
+        }
+        next.setOnClickListener { if (i < slides.size - 1) { i++; render() } else close() }
+        skip.setOnClickListener { close() }
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        bottom.addView(dots, LinearLayout.LayoutParams(0, -2, 1f))
+        bottom.addView(skip)
+        bottom.addView(next, LinearLayout.LayoutParams(-2, -2).apply { marginStart = (10 * d).toInt() })
+        val iconSize = (76 * d).toInt()
+        card.addView(icon, LinearLayout.LayoutParams(iconSize, iconSize))
+        card.addView(title, LinearLayout.LayoutParams(-1, -2).apply { topMargin = p })
+        card.addView(body, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (12 * d).toInt() })
+        card.addView(bottom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = p + p / 2 })
+        val w = min(resources.displayMetrics.widthPixels - 2 * p, (560 * d).toInt())
+        overlay.addView(card, android.widget.FrameLayout.LayoutParams(w, -2, Gravity.CENTER))
+        if (closeIntro != null) return
+        root.addView(overlay, ViewGroup.LayoutParams(-1, -1))
+        closeIntro = { close() }
+        // Arkadaki ekrana kumandayla odak kaçmasın.
+        home.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        browser.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        cursor.visibility = View.GONE
+        render()
+        next.requestFocus()
+    }
+
     // ---------------------------------------------------------------- sesli arama
 
     private fun voice() {
@@ -806,9 +1270,13 @@ class MainActivity : Activity() {
         val k = e.keyCode
         val down = e.action == KeyEvent.ACTION_DOWN
         if (k == KeyEvent.KEYCODE_BACK) {
-            if (e.action == KeyEvent.ACTION_UP && !e.isCanceled) onBack()
+            if (e.action == KeyEvent.ACTION_UP && !e.isCanceled) {
+                val c = closeIntro
+                if (c != null) c() else onBack()
+            }
             return true
         }
+        if (closeIntro != null) return super.dispatchKeyEvent(e)
         if (k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || k == KeyEvent.KEYCODE_MEDIA_PLAY ||
             k == KeyEvent.KEYCODE_MEDIA_PAUSE
         ) {

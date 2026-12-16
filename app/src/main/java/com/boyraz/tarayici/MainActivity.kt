@@ -170,7 +170,7 @@ class MainActivity : Activity() {
 
         // Yeni sürüm denetimi: arka planda 6 saatte bir + her açılışta.
         Updater.schedule(this)
-        updateBanner.setOnClickListener { Updater.cached(this)?.let { showUpdateDialog(it) } }
+        updateBanner.setOnClickListener { Updater.cached(this)?.let { showUpdateWall(it, force = true) } }
         val f = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(downloadDone, f, RECEIVER_EXPORTED)
         else registerReceiver(downloadDone, f)
@@ -192,8 +192,7 @@ class MainActivity : Activity() {
     private fun renderUpdate(info: Updater.Info?) {
         if (info == null) {
             updateBanner.visibility = View.GONE
-            updateWall?.let { (window.decorView as ViewGroup).removeView(it) }
-            updateWall = null
+            if (updateWall != null) closeUpdateWall()
             return
         }
         updateBanner.text = "Yeni sürüm ${info.tag} mevcut · Neler yeni, güncelle →"
@@ -201,19 +200,29 @@ class MainActivity : Activity() {
         showUpdateWall(info)
     }
 
-    /** Zorunlu güncelleme: yeni sürüm varsa ekranı kaplar, güncellenmeden uygulama kullanılamaz. */
+    /** Yeni sürüm penceresi: üstte yenilikler, altta "Güncelle" ve "Sonra". */
     private var updateWall: View? = null
-
     private var wallTag = ""
+    /** "Sonra" denen sürüm; uygulama yeniden açılana kadar tekrar sorulmaz. */
+    private var wallLater = ""
 
-    private fun showUpdateWall(info: Updater.Info) {
+    private fun closeUpdateWall() {
+        updateWall?.let { (window.decorView as ViewGroup).removeView(it) }
+        updateWall = null
+        (home as ViewGroup).descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+        browser.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+        if (isTv && home.visibility == View.VISIBLE) grid.post { grid.getChildAt(0)?.requestFocus() }
+    }
+
+    private fun showUpdateWall(info: Updater.Info, force: Boolean = false) {
+        if (!force && wallLater == info.tag) return
         // Aynı sürüm için zaten açıksa dokunma (indirme durumu yazısı kaybolmasın).
         if (updateWall != null && wallTag == info.tag) return
         updateWall?.let { (window.decorView as ViewGroup).removeView(it) }
         wallTag = info.tag
         val p = (24 * d).toInt()
         val overlay = android.widget.FrameLayout(this).apply {
-            setBackgroundResource(R.drawable.home_bg)
+            setBackgroundColor(0xD90B1026.toInt())
             isClickable = true
             isFocusable = false
             fitsSystemWindows = true
@@ -221,82 +230,96 @@ class MainActivity : Activity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.glass_card)
-            setPadding(p + p / 3, p + p / 3, p + p / 3, p + p / 3)
+            backgroundTintList = null
+            setPadding(p + p / 3, p + p / 3, p + p / 3, p)
         }
-        card.addView(android.widget.ImageView(this).apply {
+        // Başlık: simge + "Yeni sürüm geldi"
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(android.widget.ImageView(this).apply {
             setImageResource(R.drawable.ic_download)
             setBackgroundResource(R.drawable.icon_circle)
             scaleType = android.widget.ImageView.ScaleType.CENTER
-        }, LinearLayout.LayoutParams((72 * d).toInt(), (72 * d).toInt()))
-        card.addView(TextView(this).apply {
-            text = "Lütfen uygulamayı güncelleyin"
-            typeface = resources.getFont(R.font.inter_xbold)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = p })
-        card.addView(TextView(this).apply {
-            text = "Yeni sürüm ${info.tag} hazır. Uygulamayı kullanmaya devam etmek için güncellemeniz gerekiyor."
-            setTextColor(getColor(R.color.muted))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setLineSpacing(0f, 1.15f)
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * d).toInt() })
-        card.addView(android.widget.ScrollView(this).apply {
+        }, LinearLayout.LayoutParams((52 * d).toInt(), (52 * d).toInt()))
+        head.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((14 * d).toInt(), 0, 0, 0)
             addView(TextView(this@MainActivity).apply {
-                text = "Bu sürümdeki yenilikler:\n" + info.notes
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                setLineSpacing(0f, 1.15f)
+                text = "Yeni sürüm geldi: ${info.tag}"
+                typeface = resources.getFont(R.font.inter_xbold)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
             })
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (14 * d).toInt() })
+            addView(TextView(this@MainActivity).apply {
+                text = "Şu an kullandığın: v${Updater.currentCode(this@MainActivity)}"
+                setTextColor(getColor(R.color.muted))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            })
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        card.addView(head)
+        // Yenilikler
+        card.addView(TextView(this).apply {
+            text = "YENİLİKLER"
+            typeface = resources.getFont(R.font.inter_xbold)
+            letterSpacing = 0.08f
+            setTextColor(getColor(R.color.accent_soft))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = p })
+        val notes = info.notes.lines().map { it.trim().removePrefix("- ").removePrefix("* ") }
+            .filter { it.isNotBlank() }.joinToString("\n") { "•  $it" }
+        val scroll = android.widget.ScrollView(this).apply {
+            addView(TextView(this@MainActivity).apply {
+                text = notes
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                setLineSpacing((6 * d), 1f)
+            })
+        }
+        card.addView(scroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * d).toInt() })
         val status = TextView(this).apply {
             setTextColor(getColor(R.color.accent_soft))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             visibility = View.GONE
         }
-        val btn = TextView(this).apply {
-            text = "Güncelle"
+        fun button(label: String, main: Boolean, click: () -> Unit) = TextView(this).apply {
+            text = label
             gravity = Gravity.CENTER
             typeface = resources.getFont(R.font.inter_xbold)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            setTextColor(0xFFFFFFFF.toInt())
-            setBackgroundResource(R.drawable.btn_yellow)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            if (main) setTextColor(0xFFFFFFFF.toInt())
+            setBackgroundResource(if (main) R.drawable.btn_yellow else R.drawable.btn_plain)
             isFocusable = true
             isClickable = true
-            setOnClickListener {
-                status.visibility = View.VISIBLE
-                status.text = if (Updater.download(this@MainActivity, info))
-                    "İndiriliyor… Bitince kurulum ekranı açılacak, orada \"Güncelle\"ye basın."
-                else "Önce açılan ekranda \"Bu kaynaktan izin ver\"i açın, sonra geri gelip tekrar Güncelle'ye basın."
-            }
+            setOnClickListener { click() }
         }
-        card.addView(btn, LinearLayout.LayoutParams(-1, (56 * d).toInt()).apply { topMargin = p })
+        val later = button("Sonra", false) {
+            wallLater = info.tag
+            closeUpdateWall()
+        }
+        val update = button("Güncelle", true) {
+            status.visibility = View.VISIBLE
+            status.text = if (Updater.download(this@MainActivity, info))
+                "İndiriliyor… Bitince kurulum ekranı açılacak, orada \"Güncelle\"ye bas."
+            else "Önce açılan ekranda \"Bu kaynaktan izin ver\"i aç, sonra geri gelip tekrar Güncelle'ye bas."
+        }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val bh = (54 * d).toInt()
+        row.addView(later, LinearLayout.LayoutParams(0, bh, 1f))
+        row.addView(update, LinearLayout.LayoutParams(0, bh, 1.618f).apply { marginStart = (12 * d).toInt() })
+        card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = p })
         card.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (12 * d).toInt() })
         val w = min(resources.displayMetrics.widthPixels - 2 * p, (560 * d).toInt())
-        val h = (resources.displayMetrics.heightPixels * 0.85f).toInt()
         overlay.addView(card, android.widget.FrameLayout.LayoutParams(w, -2, Gravity.CENTER))
-        card.post { if (card.height > h) card.layoutParams = card.layoutParams.apply { height = h } }
+        // Yenilikler çok uzunsa liste kaydırılır, düğmeler hep görünür.
+        val maxNotes = (resources.displayMetrics.heightPixels * 0.4f).toInt()
+        scroll.post { if (scroll.height > maxNotes) scroll.layoutParams = scroll.layoutParams.apply { height = maxNotes } }
         (window.decorView as ViewGroup).addView(overlay, ViewGroup.LayoutParams(-1, -1))
         updateWall = overlay
-        // Arkadaki sayfaya dokunulamasın, çalan video dursun.
         (home as ViewGroup).descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         browser.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         cursor.visibility = View.GONE
         hideKeyboard()
-        try { MediaService.media?.pause() } catch (_: Exception) {}
-        btn.requestFocus()
-    }
-
-    private fun showUpdateDialog(info: Updater.Info) {
-        AlertDialog.Builder(this, R.style.Dialog_Boyraz)
-            .setTitle("Yeni sürüm mevcut: ${info.tag}")
-            .setMessage("Bu sürümde güncellenen özellikler:\n\n${info.notes}")
-            .setPositiveButton("Güncelle") { _, _ ->
-                if (Updater.download(this, info)) {
-                    toast("İndiriliyor… Bitince kurulum ekranı açılacak")
-                } else {
-                    toast("\"Bu kaynaktan izin ver\"i aç, sonra tekrar Güncelle'ye bas")
-                }
-            }
-            .setNegativeButton("Sonra", null)
-            .show()
+        update.requestFocus()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -333,7 +356,7 @@ class MainActivity : Activity() {
         return when (i.action) {
             Updater.ACTION_SHOW -> {
                 showHome()
-                Updater.cached(this)?.let { showUpdateWall(it) }
+                Updater.cached(this)?.let { showUpdateWall(it, force = true) }
                 true
             }
             Intent.ACTION_VIEW -> {
@@ -1649,9 +1672,12 @@ class MainActivity : Activity() {
         val k = e.keyCode
         val down = e.action == KeyEvent.ACTION_DOWN
         if (updateWall != null) {
-            // Güncellenmeden kullanılamaz: geri tuşu uygulamayı arka plana atar.
+            // Geri tuşu "Sonra" gibi: pencereyi kapatır.
             if (k == KeyEvent.KEYCODE_BACK) {
-                if (e.action == KeyEvent.ACTION_UP) moveTaskToBack(true)
+                if (e.action == KeyEvent.ACTION_UP) {
+                    wallLater = wallTag
+                    closeUpdateWall()
+                }
                 return true
             }
             return super.dispatchKeyEvent(e)

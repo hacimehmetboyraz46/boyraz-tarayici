@@ -42,6 +42,7 @@ object Gecko {
             .fontSizeFactor(fontFactor(ctx))
             .build()
         appCtx = ctx.applicationContext
+        applyDns(settings, dnsChoice(ctx))
         val rt = GeckoRuntime.create(ctx.applicationContext, settings)
         runtime = rt
         setupUblock(rt)
@@ -157,6 +158,35 @@ object Gecko {
         }, {
             main.postDelayed({ installExtra(c, slug, attempt + 1) }, 10_000L * (attempt + 1))
         })
+    }
+
+    // ------------------------------------------------ güvenli DNS
+
+    /** Ad → şifreli DNS (DoH) sunucusu. İlki kapalı. */
+    val DNS = listOf(
+        "Kapalı (internet sağlayıcının DNS'i)" to "",
+        "Cloudflare" to "https://mozilla.cloudflare-dns.com/dns-query",
+        "Google" to "https://dns.google/dns-query",
+        "Quad9" to "https://dns.quad9.net/dns-query",
+        "AdGuard (reklamları da keser)" to "https://dns.adguard-dns.com/dns-query",
+    )
+
+    fun dnsChoice(ctx: Context): Int =
+        ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getInt("dns", 0).coerceIn(0, DNS.size - 1)
+
+    private fun applyDns(s: GeckoRuntimeSettings, i: Int) {
+        val uri = DNS[i].second
+        if (uri.isEmpty()) {
+            s.setTrustedRecursiveResolverMode(GeckoRuntimeSettings.TRR_MODE_OFF)
+        } else {
+            s.setTrustedRecursiveResolverUri(uri)
+            s.setTrustedRecursiveResolverMode(GeckoRuntimeSettings.TRR_MODE_FIRST)
+        }
+    }
+
+    fun setDns(ctx: Context, i: Int) {
+        ctx.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putInt("dns", i).apply()
+        runtime?.settings?.let { applyDns(it, i) }
     }
 
     // ------------------------------------------------ yazı boyutu

@@ -1071,6 +1071,7 @@ class MainActivity : Activity() {
             "Kaydettiğim sayfalar" to { savedPages() },
             "İndirilenler" to { downloadsDialog() },
             "Yazı boyutu (%$pct)" to { fontDialog() },
+            "Güvenli DNS (" + (if (Gecko.dnsChoice(this) == 0) "kapalı" else Gecko.DNS[Gecko.dnsChoice(this)].first.substringBefore(" (")) + ")" to { dnsDialog() },
         )
         if (!isTv) items.add(1, "TV'de aç" to { castToTv(currentUrl) })
         if (canDownload(currentUrl)) items.add(0, "Bunu indir (MP3 / video)" to { downloadDialog(currentUrl) })
@@ -1172,6 +1173,19 @@ class MainActivity : Activity() {
     private fun historyDialog() {
         @Suppress("DEPRECATION")
         startActivityForResult(Intent(this, HistoryActivity::class.java), REQ_HISTORY)
+    }
+
+    private fun dnsDialog() {
+        dialog()
+            .setTitle("Güvenli DNS")
+            .setSingleChoiceItems(Gecko.DNS.map { it.first }.toTypedArray(), Gecko.dnsChoice(this)) { dlg, i ->
+                Gecko.setDns(this, i)
+                dlg.dismiss()
+                toast(if (i == 0) "Güvenli DNS kapatıldı" else "Güvenli DNS açıldı: " + Gecko.DNS[i].first)
+                if (currentUrl.startsWith("http")) session.reload()
+            }
+            .setNegativeButton("Kapat", null)
+            .show()
     }
 
     private fun fontDialog() {

@@ -18,13 +18,25 @@
     }
     return bestEl;
   }
+  // Öğeye en yakın gönderi bağlantısı: içinden yukarı çıkarak ilk bağlantı bulunan kapta,
+  // ekrandaki konumu öğeye en yakın olanı seç (başka gönderinin bağlantısını almamak için).
   function codeNear(el) {
-    for (let n = el, i = 0; n && i < 25; n = n.parentElement, i++) {
-      const links = n.querySelectorAll ? n.querySelectorAll('a[href*="/p/"],a[href*="/reel/"],a[href*="/reels/"],a[href*="/tv/"]') : [];
-      for (const a of links) {
+    const er = el.getBoundingClientRect();
+    const cy = (er.top + er.bottom) / 2;
+    const sel = 'a[href*="/p/"],a[href*="/reel/"],a[href*="/reels/"],a[href*="/tv/"]';
+    for (let n = el, i = 0; n && i < 30; n = n.parentElement, i++) {
+      if (!n.querySelectorAll) continue;
+      let best = null, bestD = Infinity;
+      for (const a of n.querySelectorAll(sel)) {
         const m = (a.getAttribute("href") || "").match(CODE);
-        if (m) return m[1];
+        if (!m) continue;
+        const r = a.getBoundingClientRect();
+        // Bağlantı gizli olabilir (0 boyut): o zaman öğenin kendisi kabul et.
+        const ay = r.height ? (r.top + r.bottom) / 2 : cy;
+        const dist = Math.abs(ay - cy);
+        if (dist < bestD) { bestD = dist; best = m[1]; }
       }
+      if (best) return best;
     }
     return null;
   }
@@ -32,8 +44,9 @@
     const m = location.pathname.match(CODE);
     if (m) return m[1];
     // Ana akış / keşfet: ekranda görünen gönderinin bağlantısını bul.
-    const posts = document.querySelectorAll("article");
-    const el = mostVisible(posts.length ? posts : document.querySelectorAll("video"));
+    // Önce görünen video, yoksa görünen gönderi kutusu / resim.
+    const v = mostVisible(document.querySelectorAll("video"));
+    const el = v || mostVisible(document.querySelectorAll("article")) || mostVisible(document.querySelectorAll("main img"));
     return el ? codeNear(el) : null;
   };
   const mediaId = (c) => {
@@ -125,7 +138,7 @@
     if (!code) {
       const r = fromPage();
       if (r.items.length) return r;
-      throw new Error("Ekranda indirilecek gönderi bulunamadı. Gönderiye dokunup kendi sayfasını aç, sonra tekrar dene");
+      throw new Error("Ekrandaki gönderi bulunamadı. Gönderinin sağ üstündeki ••• menüsünden \"Gönderiye git\"e dokun, sonra tekrar indir");
     }
     lastCode = code;
     const errs = [];

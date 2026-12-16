@@ -911,6 +911,25 @@ class MainActivity : Activity() {
         gecko.requestFocus()
     }
 
+    /**
+     * Site zaten bir sekmede açıksa yeniden yüklemeden oraya döner (ör. Instagram akışı yenilenmesin);
+     * açık değilse sayfayı yükler.
+     */
+    private fun openSite(url: String) {
+        val h = History.host(url)
+        fun same(t: Tab) = t.url.startsWith("http") && History.host(t.url) == h
+        val t = when {
+            same(cur) -> cur
+            else -> tabs.firstOrNull { !it.priv && same(it) } ?: tabs.firstOrNull { same(it) }
+        }
+        if (t == null) {
+            load(url)
+            return
+        }
+        if (t !== cur) switchTo(t)
+        showBrowser()
+    }
+
     private fun load(url: String) {
         hideKeyboard()
         cur.pending = null
@@ -1105,7 +1124,7 @@ class MainActivity : Activity() {
         box.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
         box.addView(name, LinearLayout.LayoutParams(-1, -2))
         box.setOnClickListener {
-            if (f == null) addFavoriteDialog("", null) else load(f.url)
+            if (f == null) addFavoriteDialog("", null) else openSite(f.url)
         }
         box.setOnLongClickListener {
             if (f != null) {
@@ -1355,10 +1374,15 @@ class MainActivity : Activity() {
                 setOnClickListener { click() }
             }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (10 * d).toInt() })
         }
+        // Açık sayfaya yenilemeden geri dön.
+        if (::cur.isInitialized && cur.url.startsWith("http")) {
+            val name = cur.title?.takeIf { it.isNotBlank() } ?: History.host(cur.url)
+            chip("↩  $name") { showBrowser() }
+        }
         if (tabs.size > 1) chip("▣  ${tabs.size} açık sekme") { tabsDialog() }
         // Gizli sekmede eski gezintiler gösterilmez.
         val sites = if (::cur.isInitialized && cur.priv) emptyList() else History.recentSites(this, 8)
-        sites.forEach { v -> chip(History.cleanTitle(v)) { load(v.url) } }
+        sites.forEach { v -> chip(History.cleanTitle(v)) { openSite(v.url) } }
         if (sites.isNotEmpty()) chip("Geçmiş →") { historyDialog() }
         val show = recent.childCount > 0
         recentTitle.visibility = if (show) View.VISIBLE else View.GONE
@@ -1774,6 +1798,8 @@ class MainActivity : Activity() {
             }
             browser.visibility == View.VISIBLE && canGoBack -> session.goBack()
             browser.visibility == View.VISIBLE -> showHome()
+            // Ana ekrandayken geri: açık sayfaya (yenilemeden) dön.
+            cur.url.startsWith("http") -> showBrowser()
             // Kapatmak yerine arkaya al: video sesi çalmaya devam edebilsin.
             else -> moveTaskToBack(true)
         }

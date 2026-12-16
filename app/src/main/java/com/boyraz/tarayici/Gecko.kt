@@ -39,7 +39,9 @@ object Gecko {
             .contentBlocking(cb)
             .locales(arrayOf("tr-TR", "tr", "en-US"))
             .consoleOutput(false)
+            .fontSizeFactor(fontFactor(ctx))
             .build()
+        appCtx = ctx.applicationContext
         val rt = GeckoRuntime.create(ctx.applicationContext, settings)
         runtime = rt
         setupUblock(rt)
@@ -110,7 +112,48 @@ object Gecko {
             } else {
                 install(c, 0)
             }
-        }, { install(c, 0) })
+            setupExtras(c, list ?: emptyList())
+        }, { install(c, 0); setupExtras(c, emptyList()) })
+    }
+
+    // ------------------------------------------------ ek eklentiler
+
+    /** Mozilla eklenti mağazasındaki adı → işi. */
+    private val EXTRAS = listOf(
+        "istilldontcareaboutcookies", // "Çerezleri kabul et" pencerelerini gizler
+        "sponsorblock",               // YouTube videolarındaki sponsor/tanıtım kısımlarını atlar
+    )
+    private lateinit var appCtx: Context
+
+    private fun extPrefs() = appCtx.getSharedPreferences("ext", Context.MODE_PRIVATE)
+
+    private fun setupExtras(c: WebExtensionController, list: List<WebExtension>) {
+        EXTRAS.forEach { slug ->
+            val id = extPrefs().getString(slug, null)
+            val e = list.firstOrNull { it.id == id }
+            if (e != null) c.update(e).accept({ }, { }) else installExtra(c, slug, 0)
+        }
+    }
+
+    private fun installExtra(c: WebExtensionController, slug: String, attempt: Int) {
+        if (attempt > 6) return
+        c.install("https://addons.mozilla.org/firefox/downloads/latest/$slug/latest.xpi").accept({ e ->
+            if (e != null) extPrefs().edit().putString(slug, e.id).apply()
+        }, {
+            main.postDelayed({ installExtra(c, slug, attempt + 1) }, 10_000L * (attempt + 1))
+        })
+    }
+
+    // ------------------------------------------------ yazı boyutu
+
+    val FONT_STEPS = floatArrayOf(0.9f, 1f, 1.15f, 1.3f, 1.5f, 1.75f)
+
+    fun fontFactor(ctx: Context): Float =
+        ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getFloat("font", 1f)
+
+    fun setFontFactor(ctx: Context, f: Float) {
+        ctx.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putFloat("font", f).apply()
+        runtime?.settings?.setFontSizeFactor(f)
     }
 
     /** İlk açılışta uBlock Origin'i Mozilla eklenti mağazasından kurar; internet yoksa tekrar dener. */

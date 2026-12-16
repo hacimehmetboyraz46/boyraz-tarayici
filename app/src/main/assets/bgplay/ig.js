@@ -247,6 +247,70 @@
     }
   }, 300);
 
+  // ---- Uygulama gibi: reklam ve "uygulamayı kullan" şeritleri gizli, aşağı çekince yenile.
+  const NAG = /^(Uygulamayı kullan|Uygulamada aç|Instagram uygulamasında aç|Use the app|Open in app|Open Instagram|Uygulamayı aç)$/i;
+  const SPONSOR = /^(Sponsorlu|Sponsored|Reklam)$/i;
+  function clean() {
+    try {
+      // Sponsorlu gönderiler
+      for (const art of document.querySelectorAll("article:not([data-boyraz])")) {
+        for (const sp of art.querySelectorAll("span,a,div")) {
+          if (sp.childElementCount === 0 && SPONSOR.test((sp.textContent || "").trim())) {
+            art.style.setProperty("display", "none", "important");
+            break;
+          }
+        }
+        art.setAttribute("data-boyraz", "1");
+      }
+      // "Uygulamayı kullan" şeritleri: yazının en yakın sabit (fixed/sticky) kabını gizle.
+      for (const el of document.querySelectorAll("a,button,span,div[role='button']")) {
+        if (el.childElementCount > 1 || !NAG.test((el.textContent || "").trim())) continue;
+        let n = el;
+        for (let i = 0; n && i < 8; n = n.parentElement, i++) {
+          const pos = getComputedStyle(n).position;
+          if (pos === "fixed" || pos === "sticky") { n.style.setProperty("display", "none", "important"); break; }
+        }
+      }
+    } catch (e) {}
+  }
+  let cleanT = 0;
+  new MutationObserver(() => {
+    if (cleanT) return;
+    cleanT = setTimeout(() => { cleanT = 0; clean(); }, 400);
+  }).observe(document.documentElement, { childList: true, subtree: true });
+  clean();
+
+  // Aşağı çekip yenileme (yalnızca akışın en üstünde).
+  let pullY = -1, pullD = 0, pullTip = null;
+  addEventListener("touchstart", (e) => {
+    pullY = inFeed() && scrollY <= 0 && e.touches.length === 1 ? e.touches[0].clientY : -1;
+    pullD = 0;
+  }, { passive: true, capture: true });
+  addEventListener("touchmove", (e) => {
+    if (pullY < 0) return;
+    pullD = e.touches[0].clientY - pullY;
+    if (pullD > 30) {
+      if (!pullTip) {
+        pullTip = document.createElement("div");
+        pullTip.style.cssText = "position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;" +
+          "background:#5B6CFF;color:#fff;font:600 14px sans-serif;padding:8px 16px;border-radius:999px;" +
+          "box-shadow:0 4px 16px rgba(0,0,0,.35);transition:opacity .2s";
+        document.documentElement.appendChild(pullTip);
+      }
+      pullTip.textContent = pullD > 110 ? "Bırak, yenilensin" : "Yenilemek için çek";
+      pullTip.style.opacity = String(Math.min(1, pullD / 110));
+    }
+  }, { passive: true, capture: true });
+  addEventListener("touchend", () => {
+    const go = pullY >= 0 && pullD > 110 && scrollY <= 0;
+    pullY = -1;
+    if (pullTip) {
+      if (go) pullTip.textContent = "Yenileniyor…";
+      else { pullTip.remove(); pullTip = null; }
+    }
+    if (go) location.reload();
+  }, { passive: true, capture: true });
+
   port.onMessage.addListener(async (msg) => {
     // Uygulama arka plana geçince / ana ekrana dönünce: her şeyi durdur.
     if (msg && msg.t === "pause") {

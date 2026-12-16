@@ -864,6 +864,7 @@ class MainActivity : Activity() {
             val t = tabOf(session)
             if (t != null && noBgPlay(t.url)) {
                 if (t !== cur || home.visibility == View.VISIBLE) quiet(t)
+                else keepScreenOn(true) // video izlerken ekran kararmasın
                 return
             }
             MediaService.playing = true

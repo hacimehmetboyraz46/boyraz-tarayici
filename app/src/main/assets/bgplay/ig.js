@@ -153,6 +153,48 @@
     throw new Error(errs[0] || "Bu gönderide indirilecek bir şey bulunamadı");
   }
 
+  // ---- Videoya dokununca tam ekran oynatıcı (Instagram uygulamasındaki gibi):
+  // oynat/durdur, ileri-geri sarma çubuğu ve ses. Instagram sitesinde dokunmak sadece durduruyordu.
+  function videoAt(x, y, target) {
+    // Dokunulan yerin altındaki video (üstünde Instagram'ın saydam katmanı olabilir).
+    for (let n = target, i = 0; n && i < 12; n = n.parentElement, i++) {
+      const vids = n.querySelectorAll ? n.querySelectorAll("video") : [];
+      for (const v of vids) {
+        const r = v.getBoundingClientRect();
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return v;
+      }
+      if (n.tagName === "VIDEO") return n;
+    }
+    return null;
+  }
+  const fsEl = () => document.fullscreenElement || document.mozFullScreenElement;
+  document.addEventListener("click", (e) => {
+    if (fsEl()) return;
+    const v = videoAt(e.clientX, e.clientY, e.target);
+    if (!v) return;
+    // Küçük düğmelere (ses, etiket) dokunuş Instagram'da kalsın; videonun üstünü kaplayan katman sayılmaz.
+    const ctl = e.target.closest && e.target.closest('button,a,[role="button"],[role="link"],svg');
+    if (ctl) {
+      const c = ctl.getBoundingClientRect(), r = v.getBoundingClientRect();
+      if (c.width * c.height < 0.4 * r.width * r.height) return;
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    try {
+      v.controls = true;
+      v.muted = false;
+      const p = v.requestFullscreen ? v.requestFullscreen() : v.mozRequestFullScreen();
+      if (p && p.catch) p.catch(() => { v.controls = false; });
+      if (v.paused) v.play();
+    } catch (err) {
+      v.controls = false;
+    }
+  }, true);
+  document.addEventListener("fullscreenchange", () => {
+    if (fsEl()) return;
+    for (const v of document.querySelectorAll("video[controls]")) v.controls = false;
+  }, true);
+
   port.onMessage.addListener(async (msg) => {
     if (!msg || msg.t !== "ig") return;
     let res;

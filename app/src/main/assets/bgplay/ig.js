@@ -199,6 +199,54 @@
     for (const v of document.querySelectorAll("video[controls]")) v.controls = false;
   }, true);
 
+  // ---- Ev simgesi Instagram uygulamasındaki gibi:
+  // akıştayken ilk basış en üste kaydırır (yenilemez), en üstteyken basış yeniler.
+  // Başka sayfadan ev simgesiyle dönünce akışta bakılan yer korunur.
+  let feedY = 0;
+  setInterval(() => { if (inFeed() && !fsEl()) feedY = scrollY; }, 500);
+  function homeLink(t) {
+    const a = t.closest && t.closest("a[href]");
+    if (!a) return null;
+    const h = a.getAttribute("href");
+    return h === "/" || h === "https://www.instagram.com/" ? a : null;
+  }
+  document.addEventListener("click", (e) => {
+    if (!homeLink(e.target)) return;
+    if (inFeed()) {
+      if (scrollY > 120) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        scrollTo({ top: 0, behavior: "smooth" });
+      }
+      return; // en üstteyse Instagram yenilesin
+    }
+    // Başka sayfadan akışa dönüş: akış hâlâ geçmişte bir önceki sayfaysa geri git (yenileme olmaz).
+    if (sessionStorage.getItem("boyrazFrom") === "/" && history.length > 1 && feedY > 0) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      history.back();
+      return;
+    }
+    // Değilse Instagram yüklesin, sonra eski yere kaydır.
+    const want = feedY;
+    let n = 0;
+    const t = setInterval(() => {
+      if (++n > 30) return clearInterval(t);
+      if (inFeed() && document.body.scrollHeight > want + innerHeight) {
+        scrollTo(0, want);
+        clearInterval(t);
+      }
+    }, 200);
+  }, true);
+  // Akıştan hangi sayfaya geçildiğini hatırla (yalnızca bir adım: akış → profil/gönderi).
+  let lastPath = location.pathname;
+  setInterval(() => {
+    if (location.pathname !== lastPath) {
+      sessionStorage.setItem("boyrazFrom", lastPath === "/" ? "/" : "x");
+      lastPath = location.pathname;
+    }
+  }, 300);
+
   port.onMessage.addListener(async (msg) => {
     // Uygulama arka plana geçince / ana ekrana dönünce: her şeyi durdur.
     if (msg && msg.t === "pause") {

@@ -168,10 +168,14 @@
     return null;
   }
   const fsEl = () => document.fullscreenElement || document.mozFullScreenElement;
+  // Yalnızca ana akıştaki gönderi videolarında. Hikâyeler, Reels, mesajlar vb. Instagram'ın kendi
+  // dokunma mantığıyla çalışsın (hikâyede dokunmak = sonraki hikâye).
+  const inFeed = () => location.pathname === "/" || location.pathname === "";
   document.addEventListener("click", (e) => {
-    if (fsEl()) return;
+    if (fsEl() || !inFeed()) return;
+    if (document.querySelector('section [role="dialog"], div[role="dialog"]')) return;
     const v = videoAt(e.clientX, e.clientY, e.target);
-    if (!v) return;
+    if (!v || !v.closest("article")) return;
     // Küçük düğmelere (ses, etiket) dokunuş Instagram'da kalsın; videonun üstünü kaplayan katman sayılmaz.
     const ctl = e.target.closest && e.target.closest('button,a,[role="button"],[role="link"],svg');
     if (ctl) {

@@ -1200,7 +1200,7 @@ class MainActivity : Activity() {
             getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("introSeen", true).apply()
             root.removeView(overlay)
             closeIntro = null
-            home.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+            (home as ViewGroup).descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             browser.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             if (isTv && home.visibility == View.VISIBLE) grid.post { grid.getChildAt(0)?.requestFocus() }
         }
@@ -1232,7 +1232,7 @@ class MainActivity : Activity() {
         root.addView(overlay, ViewGroup.LayoutParams(-1, -1))
         closeIntro = { close() }
         // Arkadaki ekrana kumandayla odak kaçmasın.
-        home.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        (home as ViewGroup).descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         browser.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         cursor.visibility = View.GONE
         render()

@@ -76,9 +76,10 @@ class MainActivity : Activity() {
     private lateinit var btnDownload: ImageButton
     private lateinit var recent: LinearLayout
     private lateinit var recentTitle: View
+    private lateinit var privBanner: View
 
     /** Bir sekme: kendi Gecko oturumu ve sayfa durumu. */
-    private class Tab(val s: GeckoSession) {
+    private class Tab(val s: GeckoSession, val priv: Boolean = false) {
         var url = ""
         var title: String? = null
         var canGoBack = false
@@ -114,6 +115,7 @@ class MainActivity : Activity() {
         private const val REQ_VOICE = 7
         private const val REQ_NOTIF = 9
         private const val REQ_STORAGE = 11
+        private const val REQ_HISTORY = 12
     }
 
     // ---------------------------------------------------------------- yaşam döngüsü
@@ -143,6 +145,7 @@ class MainActivity : Activity() {
         btnDownload = findViewById(R.id.btnDownload)
         recent = findViewById(R.id.recent)
         recentTitle = findViewById(R.id.recentTitle)
+        privBanner = findViewById(R.id.privBanner)
 
         // Telefonda araç çubuğu altta (başparmağa yakın), TV'de üstte.
         if (!isTv) {
@@ -262,10 +265,11 @@ class MainActivity : Activity() {
 
     private fun tabOf(s: GeckoSession?): Tab? = tabs.firstOrNull { it.s === s }
 
-    private fun newSession(): GeckoSession {
+    private fun newSession(priv: Boolean = false): GeckoSession {
         val rt = Gecko.runtime(this)
         val s = GeckoSession(
             GeckoSessionSettings.Builder()
+                .usePrivateMode(priv)
                 .useTrackingProtection(true)
                 .suspendMediaWhenInactive(false)
                 .build()
@@ -303,8 +307,8 @@ class MainActivity : Activity() {
         return s
     }
 
-    private fun addTab(url: String?): Tab {
-        val t = Tab(newSession())
+    private fun addTab(url: String?, priv: Boolean = false): Tab {
+        val t = Tab(newSession(priv), priv)
         if (url != null && url.startsWith("http")) {
             t.pending = url
             t.url = url
@@ -328,6 +332,25 @@ class MainActivity : Activity() {
         renderShield()
         renderTabCount()
         renderDownloadBtn()
+        renderPrivate()
+    }
+
+    /** Gizli sekmedeyken: sekme kutusu dolu renk, ana ekranda uyarı, son girilenler gizli. */
+    private fun renderPrivate() {
+        if (!::cur.isInitialized) return
+        val p = cur.priv
+        tabCount.setBackgroundResource(if (p) R.drawable.tab_box_priv else R.drawable.tab_box)
+        urlBar.hint = if (p) "Gizli sekme · ara veya adres yaz" else "Ara veya adres yaz"
+        homeSearch.hint = if (p) "Gizli ara veya adres yaz" else "Ara veya adres yaz"
+        privBanner.visibility = if (p) View.VISIBLE else View.GONE
+        if (home.visibility == View.VISIBLE) buildRecent()
+    }
+
+    private fun newTab(priv: Boolean = false) {
+        addTab(null, priv)
+        switchTo(tabs.last())
+        showHome()
+        if (priv) toast("Gizli sekme açıldı")
     }
 
     private fun renderDownloadBtn() {
@@ -374,7 +397,7 @@ class MainActivity : Activity() {
         val wasCur = t === cur
         if (wasCur) try { gecko.releaseSession() } catch (_: Exception) {}
         try { t.s.close() } catch (_: Exception) {}
-        val nt = Tab(newSession())
+        val nt = Tab(newSession(t.priv), t.priv)
         nt.url = t.url
         nt.title = t.title
         tabs[i] = nt
@@ -391,10 +414,12 @@ class MainActivity : Activity() {
     /** Açık sekmeleri kaydeder; uygulama yeniden açılınca geri gelirler. */
     private fun saveTabs() {
         val a = org.json.JSONArray()
-        tabs.forEach { a.put(it.pending ?: it.url) }
+        // Gizli sekmeler hiçbir yere kaydedilmez.
+        val keep = tabs.filter { !it.priv }
+        keep.forEach { a.put(it.pending ?: it.url) }
         getSharedPreferences("app", MODE_PRIVATE).edit()
             .putString("tabs", a.toString())
-            .putInt("tabCur", tabs.indexOf(cur).coerceAtLeast(0))
+            .putInt("tabCur", keep.indexOf(cur).coerceAtLeast(0))
             .apply()
     }
 
@@ -535,7 +560,7 @@ class MainActivity : Activity() {
         ) {
             val t = tabOf(session) ?: return
             t.url = url ?: ""
-            History.add(this@MainActivity, t.url, null)
+            if (!t.priv) History.add(this@MainActivity, t.url, null)
             if (t === cur) {
                 if (!urlBar.hasFocus()) urlBar.setText(displayUrl(t.url))
                 renderShield()
@@ -613,7 +638,7 @@ class MainActivity : Activity() {
         override fun onTitleChange(session: GeckoSession, title: String?) {
             val t = tabOf(session) ?: return
             t.title = title
-            History.setTitle(this@MainActivity, t.url, title)
+            if (!t.priv) History.setTitle(this@MainActivity, t.url, title)
         }
 
         override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
@@ -948,7 +973,8 @@ class MainActivity : Activity() {
     private fun menuDialog() {
         val pct = (Gecko.fontFactor(this) * 100).toInt()
         val items = mutableListOf<Pair<String, () -> Unit>>(
-            "Yeni sekme" to { addTab(null); switchTo(tabs.last()); showHome() },
+            "Yeni sekme" to { newTab() },
+            "Yeni gizli sekme" to { newTab(true) },
             "Sekmeler (${tabs.size})" to { tabsDialog() },
             "Yenile" to { session.reload() },
             "Sesli ara" to { voice() },
@@ -974,7 +1000,8 @@ class MainActivity : Activity() {
         val dlg = dialog()
             .setTitle("Açık sekmeler")
             .setView(android.widget.ScrollView(this).apply { addView(list) })
-            .setPositiveButton("Yeni sekme") { _, _ -> addTab(null); switchTo(tabs.last()); showHome() }
+            .setPositiveButton("Yeni sekme") { _, _ -> newTab() }
+            .setNeutralButton("Gizli sekme") { _, _ -> newTab(true) }
             .setNegativeButton("Kapat", null)
             .create()
         fun fill() {
@@ -986,7 +1013,7 @@ class MainActivity : Activity() {
                 }
                 val name = TextView(this).apply {
                     val title = t.title?.takeIf { it.isNotBlank() } ?: if (t.url.startsWith("http")) History.host(t.url) else "Boş sekme"
-                    text = (if (t === cur) "● " else "") + title +
+                    text = (if (t === cur) "● " else "") + (if (t.priv) "Gizli · " else "") + title +
                         (if (t.url.startsWith("http")) "\n" + History.host(t.url) else "")
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
                     maxLines = 2
@@ -1026,31 +1053,8 @@ class MainActivity : Activity() {
     }
 
     private fun historyDialog() {
-        val items = History.load(this).take(150)
-        if (items.isEmpty()) {
-            toast("Geçmiş boş")
-            return
-        }
-        val f = java.text.SimpleDateFormat("d MMM HH:mm", tr)
-        val labels = items.map {
-            (it.title.ifBlank { History.host(it.url) }) + "\n" + History.host(it.url) + " · " + f.format(java.util.Date(it.time))
-        }.toTypedArray()
-        dialog()
-            .setTitle("Geçmiş")
-            .setItems(labels) { _, i -> load(items[i].url) }
-            .setNeutralButton("Geçmişi temizle") { _, _ ->
-                dialog()
-                    .setTitle("Tüm geçmiş silinsin mi?")
-                    .setPositiveButton("Sil") { _, _ ->
-                        History.clear(this)
-                        if (home.visibility == View.VISIBLE) buildRecent()
-                        toast("Geçmiş temizlendi")
-                    }
-                    .setNegativeButton("Vazgeç", null)
-                    .show()
-            }
-            .setNegativeButton("Kapat", null)
-            .show()
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(this, HistoryActivity::class.java), REQ_HISTORY)
     }
 
     private fun fontDialog() {
@@ -1089,8 +1093,9 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (10 * d).toInt() })
         }
         if (tabs.size > 1) chip("▣  ${tabs.size} açık sekme") { tabsDialog() }
-        val sites = History.recentSites(this, 8)
-        sites.forEach { v -> chip(v.title.ifBlank { History.host(v.url) }) { load(v.url) } }
+        // Gizli sekmede eski gezintiler gösterilmez.
+        val sites = if (::cur.isInitialized && cur.priv) emptyList() else History.recentSites(this, 8)
+        sites.forEach { v -> chip(History.cleanTitle(v)) { load(v.url) } }
         if (sites.isNotEmpty()) chip("Geçmiş →") { historyDialog() }
         val show = recent.childCount > 0
         recentTitle.visibility = if (show) View.VISIBLE else View.GONE
@@ -1365,6 +1370,23 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_HISTORY) {
+            if (resultCode == RESULT_OK) {
+                val url = data?.getStringExtra(HistoryActivity.EXTRA_URL) ?: return
+                val mode = data!!.getStringExtra(HistoryActivity.EXTRA_MODE)
+                when (mode) {
+                    "new", "priv" -> {
+                        addTab(null, mode == "priv")
+                        switchTo(tabs.last())
+                        load(url)
+                    }
+                    else -> load(url)
+                }
+            } else if (home.visibility == View.VISIBLE) {
+                buildRecent()
+            }
+            return
+        }
         if (requestCode == REQ_VOICE && resultCode == RESULT_OK) {
             val text = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             if (!text.isNullOrBlank()) openInput(text)

@@ -61,7 +61,14 @@ object Gecko {
         if (e != null) cb(e) else bgWaiting.add(cb)
     }
 
-    private fun bgReady(e: WebExtension) {
+    /** Eklentiler gizli sekmelerde de çalışsın (reklam engeli gizlide de açık). */
+    private fun allowPrivate(e: WebExtension, done: (WebExtension) -> Unit) {
+        val c = runtime?.webExtensionController
+        if (c == null || e.metaData.allowedInPrivateBrowsing) { done(e); return }
+        c.setAllowedInPrivateBrowsing(e, true).accept({ up -> done(up ?: e) }, { done(e) })
+    }
+
+    private fun bgReady(e0: WebExtension) = allowPrivate(e0) { e ->
         bgplay = e
         val l = bgWaiting.toList()
         bgWaiting.clear()
@@ -79,7 +86,7 @@ object Gecko {
         ublock = e
     }
 
-    private fun ready(e: WebExtension) {
+    private fun ready(e0: WebExtension) = allowPrivate(e0) { e ->
         ublock = e
         val l = waiting.toList()
         waiting.clear()
@@ -131,14 +138,22 @@ object Gecko {
         EXTRAS.forEach { slug ->
             val id = extPrefs().getString(slug, null)
             val e = list.firstOrNull { it.id == id }
-            if (e != null) c.update(e).accept({ }, { }) else installExtra(c, slug, 0)
+            if (e != null) {
+                allowPrivate(e) { }
+                c.update(e).accept({ }, { })
+            } else {
+                installExtra(c, slug, 0)
+            }
         }
     }
 
     private fun installExtra(c: WebExtensionController, slug: String, attempt: Int) {
         if (attempt > 6) return
         c.install("https://addons.mozilla.org/firefox/downloads/latest/$slug/latest.xpi").accept({ e ->
-            if (e != null) extPrefs().edit().putString(slug, e.id).apply()
+            if (e != null) {
+                extPrefs().edit().putString(slug, e.id).apply()
+                allowPrivate(e) { }
+            }
         }, {
             main.postDelayed({ installExtra(c, slug, attempt + 1) }, 10_000L * (attempt + 1))
         })

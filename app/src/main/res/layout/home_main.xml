@@ -17,6 +17,21 @@
         android:visibility="gone" />
 
     <TextView
+        android:id="@+id/privBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="18dp"
+        android:background="@drawable/glass_card"
+        android:lineSpacingExtra="3dp"
+        android:paddingStart="20dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="16dp"
+        android:text="🕶  Gizli sekmedesin\nGezdiğin sayfalar geçmişe kaydedilmez. Gizli sekmelerin hepsini kapatınca çerezler ve girişler de silinir. Reklam engeli burada da açık."
+        android:textSize="15sp"
+        android:visibility="gone" />
+
+    <TextView
         android:id="@+id/nowPlaying"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

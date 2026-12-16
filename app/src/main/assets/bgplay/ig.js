@@ -5,7 +5,9 @@
   try { port = browser.runtime.connectNative("boyraz"); } catch (e) { return; }
 
   const ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-  const CODE = /\/(?:p|reels?|tv)\/([A-Za-z0-9_-]+)/;
+  // Gönderi kodu: /p/KOD, /reel/KOD … ("/reels/audio/…" gibi ses bağlantıları gönderi değil).
+  const CODE_RE = /\/(?:p|reels?|tv)\/([A-Za-z0-9_-]{6,})/;
+  const CODE = { exec: (h) => { const m = CODE_RE.exec(h || ""); return m && !/^(audio|explore|tags?)$/i.test(m[1]) && !/\/audio\//.test(h) ? m : null; } };
   // Ekranda en çok görünen öğe (akışta o an izlenen gönderi).
   function mostVisible(els) {
     let bestEl = null, bestArea = 0;
@@ -28,7 +30,7 @@
       if (!n.querySelectorAll) continue;
       let best = null, bestD = Infinity;
       for (const a of n.querySelectorAll(sel)) {
-        const m = (a.getAttribute("href") || "").match(CODE);
+        const m = CODE.exec(a.getAttribute("href") || "");
         if (!m) continue;
         const r = a.getBoundingClientRect();
         // Bağlantı gizli olabilir (0 boyut): o zaman öğenin kendisi kabul et.
@@ -41,7 +43,7 @@
     return null;
   }
   const shortcode = () => {
-    const m = location.pathname.match(CODE);
+    const m = CODE.exec(location.pathname);
     if (m) return m[1];
     // Ana akış / keşfet: ekranda görünen gönderinin bağlantısını bul.
     // Önce görünen video, yoksa görünen gönderi kutusu / resim.
@@ -83,12 +85,20 @@
   }
 
   async function viaApi(code) {
-    const txt = await get("/api/v1/media/" + mediaId(code) + "/info/", {
-      "X-IG-App-ID": "936619743392459",
-      "X-Requested-With": "XMLHttpRequest",
-      "X-CSRFToken": cookie("csrftoken"),
-      "X-ASBD-ID": "129477",
-    });
+    // Telefon sitesi ve masaüstü sitesi farklı uygulama kimliği kullanıyor: ikisini de dene.
+    let txt = null, err = null;
+    for (const app of ["1217981644879628", "936619743392459"]) {
+      try {
+        txt = await get("/api/v1/media/" + mediaId(code) + "/info/", {
+          "X-IG-App-ID": app,
+          "X-Requested-With": "XMLHttpRequest",
+          "X-CSRFToken": cookie("csrftoken"),
+          "X-ASBD-ID": "129477",
+        });
+        break;
+      } catch (e) { err = e; }
+    }
+    if (txt === null) throw err;
     const j = JSON.parse(txt);
     const m = j.items && j.items[0];
     if (!m) throw new Error("Gönderi bulunamadı");
@@ -247,28 +257,23 @@
     }
   }, 300);
 
-  // ---- Uygulama gibi: reklam ve "uygulamayı kullan" şeritleri gizli, aşağı çekince yenile.
+  // ---- Uygulama gibi: "uygulamayı kullan" şeritleri gizli, aşağı çekince yenile.
   const NAG = /^(Uygulamayı kullan|Uygulamada aç|Instagram uygulamasında aç|Use the app|Open in app|Open Instagram|Uygulamayı aç)$/i;
-  const SPONSOR = /^(Sponsorlu|Sponsored|Reklam)$/i;
   function clean() {
     try {
-      // Sponsorlu gönderiler
-      for (const art of document.querySelectorAll("article:not([data-boyraz])")) {
-        for (const sp of art.querySelectorAll("span,a,div")) {
-          if (sp.childElementCount === 0 && SPONSOR.test((sp.textContent || "").trim())) {
-            art.style.setProperty("display", "none", "important");
-            break;
-          }
-        }
-        art.setAttribute("data-boyraz", "1");
-      }
       // "Uygulamayı kullan" şeritleri: yazının en yakın sabit (fixed/sticky) kabını gizle.
-      for (const el of document.querySelectorAll("a,button,span,div[role='button']")) {
+      for (const el of document.querySelectorAll("a,button,div[role='button']")) {
         if (el.childElementCount > 1 || !NAG.test((el.textContent || "").trim())) continue;
         let n = el;
         for (let i = 0; n && i < 8; n = n.parentElement, i++) {
           const pos = getComputedStyle(n).position;
-          if (pos === "fixed" || pos === "sticky") { n.style.setProperty("display", "none", "important"); break; }
+          if (pos !== "fixed") continue;
+          // Yalnızca küçük şerit: sayfanın büyük kısmını kaplayan kaba asla dokunma.
+          const r = n.getBoundingClientRect();
+          if (r.height > 0 && r.height < innerHeight * 0.25 && !n.querySelector("article,video,main")) {
+            n.style.setProperty("display", "none", "important");
+          }
+          break;
         }
       }
     } catch (e) {}

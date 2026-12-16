@@ -61,6 +61,12 @@
         </activity>
 
         <activity
+            android:name=".HistoryActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation"
+            android:exported="false"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+
+        <activity
             android:name=".ShareActivity"
             android:exported="true"
             android:excludeFromRecents="true"

@@ -54,6 +54,27 @@ object History {
 
     fun clear(ctx: Context) = prefs(ctx).edit().remove("list").apply()
 
+    fun remove(ctx: Context, url: String) {
+        val list = load(ctx)
+        if (list.removeAll { it.url == url }) save(ctx, list)
+    }
+
+    /** [since] (ms) sonrasında girilenleri siler; 0 ise tamamını. */
+    fun clearSince(ctx: Context, since: Long) {
+        if (since <= 0L) return clear(ctx)
+        val list = load(ctx)
+        if (list.removeAll { it.time >= since }) save(ctx, list)
+    }
+
+    /** Başlığın sonundaki " - YouTube" gibi site adını ve "(3) " bildirim sayısını atar. */
+    fun cleanTitle(v: Visit): String {
+        var t = v.title.trim().replace(Regex("^\\(\\d+\\)\\s*"), "")
+        val h = host(v.url).substringBefore('.').lowercase()
+        val m = Regex("\\s[-–|·]\\s([^-–|·]{2,30})$").find(t)
+        if (m != null && h.length > 2 && m.groupValues[1].lowercase().replace(" ", "").contains(h)) t = t.substring(0, m.range.first)
+        return t.ifBlank { host(v.url) }
+    }
+
     fun host(url: String): String =
         (Uri.parse(url).host ?: url).removePrefix("www.").removePrefix("m.")
 

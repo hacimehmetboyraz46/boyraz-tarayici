@@ -40,14 +40,17 @@ jobs:
           ls -la out
 
       - name: Yenilikler listesi (son sürümden bu yana yapılan değişiklikler)
+        id: notes
         run: |
           PREV=$(git describe --tags --abbrev=0 2>/dev/null || true)
           if [ -n "$PREV" ]; then RANGE="$PREV..HEAD"; else RANGE="HEAD"; fi
-          git log $RANGE --no-merges --pretty='- %s' | head -20 > notes.md
-          [ -s notes.md ] || echo "- Hata düzeltmeleri ve iyileştirmeler" > notes.md
+          # "[iç]" ile başlayan ya da derleme düzeltmesi olan kayıtlar kullanıcıya gösterilmez.
+          git log $RANGE --no-merges --pretty='%s' | grep -v -i -E '^\[iç\]|^derleme düzeltmesi' | sed 's/^/- /' | head -20 > notes.md || true
           cat notes.md
+          if [ -s notes.md ]; then echo "skip=false" >> "$GITHUB_OUTPUT"; else echo "skip=true" >> "$GITHUB_OUTPUT"; fi
 
       - uses: softprops/action-gh-release@v2
+        if: steps.notes.outputs.skip != 'true'
         with:
           tag_name: v${{ github.run_number }}
           name: Boyraz Tarayıcı v${{ github.run_number }}

@@ -338,8 +338,23 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         saveTabs()
-        // Video/müzik çalıyorsa sayfayı uyutma: ses arka planda devam etsin.
-        if (!MediaService.playing && !pagePlaying) session.setActive(false)
+        // Instagram arka planda çalmaz.
+        tabs.forEach { quiet(it) }
+        // Video/müzik çalıyorsa sayfayı uyutma: ses arka planda devam etsin (Instagram hariç).
+        if (noBgPlay(cur.url) || (!MediaService.playing && !pagePlaying)) session.setActive(false)
+    }
+
+    /** Arka planda çalmaması gereken siteler (Instagram). */
+    private fun noBgPlay(url: String): Boolean {
+        val h = try { Uri.parse(url).host?.lowercase() } catch (_: Exception) { null } ?: return false
+        return h == "instagram.com" || h.endsWith(".instagram.com")
+    }
+
+    /** Sekme Instagram'daysa içindeki video/sesi durdurur. */
+    private fun quiet(t: Tab) {
+        if (!noBgPlay(t.url)) return
+        try { t.igPort?.postMessage(JSONObject().put("t", "pause")) } catch (_: Exception) {}
+        if (playingSession === t.s) try { MediaService.media?.pause() } catch (_: Exception) {}
     }
 
     override fun onDestroy() {
@@ -430,8 +445,9 @@ class MainActivity : Activity() {
 
     private fun switchTo(t: Tab) {
         if (::cur.isInitialized && cur !== t) {
-            // Arkada video/müzik çalan sekmeyi uyutma.
-            if (playingSession !== cur.s) cur.s.setActive(false)
+            quiet(cur)
+            // Arkada video/müzik çalan sekmeyi uyutma (Instagram hariç).
+            if (playingSession !== cur.s || noBgPlay(cur.url)) cur.s.setActive(false)
         }
         cur = t
         try { gecko.releaseSession() } catch (_: Exception) {}
@@ -848,6 +864,12 @@ class MainActivity : Activity() {
         override fun onPlay(session: GeckoSession, mediaSession: MediaSession) {
             playingSession = session
             MediaService.media = mediaSession
+            // Instagram: bildirim/arka plan oynatıcısı yok; ana ekrandaysak hemen durdur.
+            val t = tabOf(session)
+            if (t != null && noBgPlay(t.url)) {
+                if (t !== cur || home.visibility == View.VISIBLE) quiet(t)
+                return
+            }
             MediaService.playing = true
             askNotificationPermission()
             MediaService.start(this@MainActivity)
@@ -867,6 +889,10 @@ class MainActivity : Activity() {
 
     private fun showHome() {
         hideKeyboard()
+        if (::cur.isInitialized && noBgPlay(cur.url)) {
+            quiet(cur)
+            cur.s.setActive(false)
+        }
         browser.visibility = View.GONE
         cursor.visibility = View.GONE
         home.visibility = View.VISIBLE
@@ -878,6 +904,7 @@ class MainActivity : Activity() {
     }
 
     private fun showBrowser() {
+        if (::cur.isInitialized) cur.s.setActive(true)
         home.visibility = View.GONE
         browser.visibility = View.VISIBLE
         if (isTv) {

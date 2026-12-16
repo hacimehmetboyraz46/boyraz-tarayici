@@ -1,5 +1,7 @@
 // Boyraz Tarayıcı: uygulama arka plandayken videolar durmasın.
 (function () {
+  // Instagram arka planda çalmasın: orada hiçbir şeye karışma, Instagram gizlenince kendisi dursun.
+  if (/(^|\.)instagram\.com$/.test(location.hostname)) return;
   // 1) Sayfaya "ekran hâlâ görünür" de: bazı oynatıcılar sekme gizlenince kendini durdurur.
   try {
     const d = document.wrappedJSObject;

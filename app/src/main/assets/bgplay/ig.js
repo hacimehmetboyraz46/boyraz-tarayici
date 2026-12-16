@@ -200,6 +200,11 @@
   }, true);
 
   port.onMessage.addListener(async (msg) => {
+    // Uygulama arka plana geçince / ana ekrana dönünce: her şeyi durdur.
+    if (msg && msg.t === "pause") {
+      for (const m of document.querySelectorAll("video,audio")) { try { m.pause(); } catch (e) {} }
+      return;
+    }
     if (!msg || msg.t !== "ig") return;
     let res;
     try {

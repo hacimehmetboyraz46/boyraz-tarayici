@@ -1233,6 +1233,7 @@ class MainActivity : Activity() {
         )
         if (!isTv) items.add(1, "TV'de aç" to { castToTv(currentUrl) })
         if (canDownload(currentUrl)) items.add(0, "Bunu indir (MP3 / video)" to { downloadDialog(currentUrl) })
+        items.add("Bağlantı testi" to { netTest() })
         items.add("Tanıtım: neler yapabilirim?" to { showIntro() })
         dialog()
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
@@ -1331,6 +1332,22 @@ class MainActivity : Activity() {
     private fun historyDialog() {
         @Suppress("DEPRECATION")
         startActivityForResult(Intent(this, HistoryActivity::class.java), REQ_HISTORY)
+    }
+
+    private fun netTest() {
+        val wait = dialog().setTitle("Bağlantı testi").setMessage("Test ediliyor… (en fazla 1 dakika)")
+            .setNegativeButton("Kapat", null).show()
+        Thread {
+            val r = try { NetTest.run() } catch (e: Throwable) { "Test çalışmadı: ${e.message}" }
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                wait.dismiss()
+                dialog().setTitle("Bağlantı testi sonucu")
+                    .setMessage(r + "\n\nGüvenli DNS: " + Gecko.DNS[Gecko.dnsChoice(this)].first +
+                        "\nSürüm: v" + Updater.currentCode(this))
+                    .setPositiveButton("Tamam", null).show()
+            }
+        }.start()
     }
 
     private fun dnsDialog() {

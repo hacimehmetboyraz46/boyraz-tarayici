@@ -38,12 +38,15 @@ class HistoryActivity : Activity() {
     companion object {
         const val EXTRA_URL = "url"
         const val EXTRA_MODE = "mode"   // "cur", "new", "priv"
+        /** true ise geçmiş yerine "Kaydettiğim sayfalar" gösterilir. */
+        const val EXTRA_SAVED = "saved"
     }
 
     private val tr = Locale("tr", "TR")
     private val d by lazy { resources.displayMetrics.density }
     private fun dp(v: Int) = (v * d).toInt()
     private var isTv = false
+    private var saved = false
 
     private lateinit var list: LinearLayout
     private lateinit var search: EditText
@@ -56,6 +59,7 @@ class HistoryActivity : Activity() {
         val ui = getSystemService(UI_MODE_SERVICE) as UiModeManager
         isTv = ui.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
             packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+        saved = intent.getBooleanExtra(EXTRA_SAVED, false)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
         font = resources.getFont(R.font.inter_medium)
         fontBold = resources.getFont(R.font.inter_xbold)
@@ -80,7 +84,9 @@ class HistoryActivity : Activity() {
             setOnClickListener { finish() }
         }, LinearLayout.LayoutParams(dp(52), dp(52)))
         top.addView(TextView(this).apply {
-            text = "Geçmiş"
+            text = if (saved) "Kaydettiğim sayfalar" else "Geçmiş"
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             typeface = fontBold
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isTv) 28f else 24f)
             setPadding(dp(10), 0, 0, 0)
@@ -94,12 +100,13 @@ class HistoryActivity : Activity() {
             isFocusable = true
             setPadding(dp(16), dp(12), dp(16), dp(12))
             setOnClickListener { clearDialog() }
+            if (saved) visibility = View.GONE
         })
         root.addView(top)
 
         // Arama kutusu
         search = EditText(this).apply {
-            hint = "Geçmişte ara"
+            hint = if (saved) "Kaydettiklerinde ara" else "Geçmişte ara"
             setBackgroundResource(R.drawable.search_bg)
             setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_search, 0, 0, 0)
             compoundDrawablePadding = dp(12)
@@ -162,22 +169,27 @@ class HistoryActivity : Activity() {
     private fun dayLabel(day: Long): String {
         val today = dayKey(System.currentTimeMillis())
         val date = SimpleDateFormat("d MMMM yyyy, EEEE", tr).format(Date(day))
-        return when (day) {
+        val l = when (day) {
             today -> "Bugün · $date"
             dayKey(today - 12 * 3600_000L) -> "Dün · $date"
             else -> date
         }
+        return if (saved) "Kaydedildi: $l" else l
     }
 
     private fun render() {
         list.removeAllViews()
         val q = search.text.toString().trim().lowercase(tr)
-        val items = History.load(this).filter {
+        val items = (if (saved) Saved.load(this) else History.load(this)).filter {
             q.isEmpty() || it.title.lowercase(tr).contains(q) || it.url.lowercase(tr).contains(q)
         }
         if (items.isEmpty()) {
             empty.visibility = View.VISIBLE
-            empty.text = if (q.isEmpty()) "Henüz geçmiş yok.\nGezdiğin sayfalar burada görünür." else "“$q” için sonuç yok."
+            empty.text = when {
+                q.isNotEmpty() -> "“$q” için sonuç yok."
+                saved -> "Henüz kaydettiğin sayfa yok.\nBir sayfadayken ⋮ menüden “Bu sayfayı kaydet”e dokun."
+                else -> "Henüz geçmiş yok.\nGezdiğin sayfalar burada görünür."
+            }
             return
         }
         empty.visibility = View.GONE
@@ -260,7 +272,7 @@ class HistoryActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             setBackgroundResource(R.drawable.btn_plain)
             isFocusable = true
-            contentDescription = "Geçmişten sil"
+            contentDescription = if (saved) "Kaydedilenlerden çıkar" else "Geçmişten sil"
             setOnClickListener { remove(v, r) }
         }, LinearLayout.LayoutParams(dp(48), dp(48)))
         return r
@@ -268,7 +280,7 @@ class HistoryActivity : Activity() {
 
     private fun remove(v: Visit, r: View) {
         val i = list.indexOfChild(r)
-        History.remove(this, v.url)
+        drop(v.url)
         render()
         // TV'de odak kaybolmasın: aynı sıradaki satıra geç
         if (isTv) {
@@ -288,13 +300,15 @@ class HistoryActivity : Activity() {
                     .setPrimaryClip(ClipData.newPlainText("adres", v.url))
                 Toast.makeText(this, "Kopyalandı", Toast.LENGTH_SHORT).show()
             },
-            "Geçmişten sil" to { History.remove(this, v.url); render() },
+            (if (saved) "Kaydedilenlerden çıkar" else "Geçmişten sil") to { drop(v.url); render() },
         )
         AlertDialog.Builder(this, R.style.Dialog_Boyraz)
             .setTitle(History.cleanTitle(v))
             .setItems(acts.map { it.first }.toTypedArray()) { _, i -> acts[i].second() }
             .show()
     }
+
+    private fun drop(url: String) = if (saved) Saved.remove(this, url) else History.remove(this, url)
 
     private fun clearDialog() {
         val now = System.currentTimeMillis()

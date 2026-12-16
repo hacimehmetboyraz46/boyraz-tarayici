@@ -871,7 +871,8 @@ class MainActivity : Activity() {
         grid.columnCount = cols
         val items: List<Fav?> = Favorites.load(this) + listOf(null)
         val gap = (6 * d).toInt()
-        items.forEachIndexed { i, f ->
+        // İlk kutu: "Kaydettiğim sayfalar" klasörü.
+        (listOf<Fav?>(null) + items).forEachIndexed { i, f ->
             val lp = GridLayout.LayoutParams(
                 GridLayout.spec(i / cols),
                 GridLayout.spec(i % cols, 1f),
@@ -880,7 +881,69 @@ class MainActivity : Activity() {
                 height = ((if (land) 132 else 104) * d).toInt()
                 setMargins(gap, gap, gap, gap)
             }
-            grid.addView(tile(f, i == 0), lp)
+            grid.addView(if (i == 0) folderTile() else tile(f, false), lp)
+        }
+    }
+
+    private fun folderTile(): View {
+        val n = Saved.load(this).size
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.tile_bg_accent)
+            val p = (16 * d).toInt()
+            setPadding(p, (12 * d).toInt(), p, (12 * d).toInt())
+            isFocusable = true
+            isClickable = true
+            contentDescription = "Kaydettiğim sayfalar"
+            setOnClickListener { savedPages() }
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        top.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.ic_folder) },
+            LinearLayout.LayoutParams((30 * d).toInt(), (30 * d).toInt()))
+        top.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
+        if (n > 0) top.addView(TextView(this).apply {
+            text = n.toString()
+            typeface = resources.getFont(R.font.inter_xbold)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setBackgroundResource(R.drawable.pill)
+            setPadding((10 * d).toInt(), (2 * d).toInt(), (10 * d).toInt(), (2 * d).toInt())
+        })
+        val name = TextView(this).apply {
+            text = "Kaydettiğim sayfalar"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setLineSpacing(0f, 0.95f)
+        }
+        box.addView(top, LinearLayout.LayoutParams(-1, -2))
+        box.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
+        box.addView(name, LinearLayout.LayoutParams(-1, -2))
+        return box
+    }
+
+    private fun savedPages() {
+        @Suppress("DEPRECATION")
+        startActivityForResult(
+            Intent(this, HistoryActivity::class.java).putExtra(HistoryActivity.EXTRA_SAVED, true),
+            REQ_HISTORY,
+        )
+    }
+
+    private fun toggleSaved() {
+        val u = currentUrl
+        if (!u.startsWith("http")) {
+            toast("Önce bir sayfa aç")
+            return
+        }
+        if (Saved.has(this, u)) {
+            Saved.remove(this, u)
+            toast("Kaydettiğim sayfalardan çıkarıldı")
+        } else {
+            Saved.add(this, u, currentTitle)
+            toast("Kaydettiğim sayfalara eklendi")
         }
     }
 
@@ -1002,8 +1065,10 @@ class MainActivity : Activity() {
             "Sekmeler (${tabs.size})" to { tabsDialog() },
             "Yenile" to { session.reload() },
             "Sesli ara" to { voice() },
+            (if (Saved.has(this, currentUrl)) "Kaydettiklerimden çıkar" else "Bu sayfayı kaydet") to { toggleSaved() },
             "Sık açtıklarına ekle" to { addFavoriteDialog(currentUrl, currentTitle) },
             "Geçmiş" to { historyDialog() },
+            "Kaydettiğim sayfalar" to { savedPages() },
             "İndirilenler" to { downloadsDialog() },
             "Yazı boyutu (%$pct)" to { fontDialog() },
         )
@@ -1437,8 +1502,10 @@ class MainActivity : Activity() {
                     }
                     else -> load(url)
                 }
-            } else if (home.visibility == View.VISIBLE) {
+            }
+            if (home.visibility == View.VISIBLE) {
                 buildRecent()
+                buildGrid()
             }
             return
         }

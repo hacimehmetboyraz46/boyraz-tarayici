@@ -276,11 +276,6 @@ class MainActivity : Activity() {
             })
         }
         card.addView(scroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * d).toInt() })
-        val status = TextView(this).apply {
-            setTextColor(getColor(R.color.accent_soft))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            visibility = View.GONE
-        }
         fun button(label: String, main: Boolean, click: () -> Unit) = TextView(this).apply {
             text = label
             gravity = Gravity.CENTER
@@ -297,17 +292,18 @@ class MainActivity : Activity() {
             closeUpdateWall()
         }
         val update = button("Güncelle", true) {
-            status.visibility = View.VISIBLE
-            status.text = if (Updater.download(this@MainActivity, info))
-                "İndiriliyor… Bitince kurulum ekranı açılacak, orada \"Güncelle\"ye bas."
-            else "Önce açılan ekranda \"Bu kaynaktan izin ver\"i aç, sonra geri gelip tekrar Güncelle'ye bas."
+            // Pencere kapanır; indirme arkada sürer, bitince kurulum ekranı açılır.
+            wallLater = info.tag
+            closeUpdateWall()
+            if (Updater.download(this@MainActivity, info))
+                toast("Yeni sürüm indiriliyor… Bitince kurulum ekranı açılacak")
+            else toast("\"Bu kaynaktan izin ver\"i aç, sonra ana sayfadaki güncelleme şeridine dokun")
         }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val bh = (54 * d).toInt()
         row.addView(later, LinearLayout.LayoutParams(0, bh, 1f))
         row.addView(update, LinearLayout.LayoutParams(0, bh, 1.618f).apply { marginStart = (12 * d).toInt() })
         card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = p })
-        card.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (12 * d).toInt() })
         val w = min(resources.displayMetrics.widthPixels - 2 * p, (560 * d).toInt())
         overlay.addView(card, android.widget.FrameLayout.LayoutParams(w, -2, Gravity.CENTER))
         // Yenilikler çok uzunsa liste kaydırılır, düğmeler hep görünür.

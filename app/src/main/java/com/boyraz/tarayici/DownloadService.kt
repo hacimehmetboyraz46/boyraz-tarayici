@@ -83,7 +83,7 @@ class DownloadService : Service() {
 
         fun safeName(s: String): String =
             s.replace(Regex("[\\\\/:*?\"<>|\\n\\r\\t]"), " ").replace(Regex("\\s+"), " ").trim().take(90)
-                .ifEmpty { "YouTube" }
+                .ifEmpty { "Boyraz" }
     }
 
     private lateinit var nm: NotificationManager
@@ -146,21 +146,25 @@ class DownloadService : Service() {
             val name = safeName(job.title)
             val result: File
             val mime: String
+            var size = 0L
             if (job.kind == "mp3") {
                 val a = File(tmp, "${job.id}.audio").also { files.add(it) }
-                YtDl.fetch(job.audioUrl!!, a, job.audioSize, { false }) { got ->
-                    if (job.audioSize > 0) report("İndiriliyor", (got * 70 / job.audioSize).toInt().coerceIn(0, 70))
+                size = job.audioSize
+                YtDl.fetch(job.audioUrl!!, a, job.audioSize, { false }, { size = it }) { got ->
+                    if (size > 0) report("İndiriliyor", (got * 70 / size).toInt().coerceIn(0, 70))
                 }
                 report("MP3'e çevriliyor", 70)
                 result = File(tmp, "${job.id}.mp3").also { files.add(it) }
                 Mp3Encoder.transcode(a, result, job.title, job.artist) { p -> report("MP3'e çevriliyor", 70 + p * 29 / 100) }
                 mime = "audio/mpeg"
             } else if (!job.merge) {
-                result = File(tmp, "${job.id}.mp4").also { files.add(it) }
-                YtDl.fetch(job.videoUrl!!, result, job.videoSize, { false }) { got ->
-                    if (job.videoSize > 0) report("İndiriliyor", (got * 99 / job.videoSize).toInt().coerceIn(0, 99))
+                val photo = job.kind == "photo"
+                result = File(tmp, "${job.id}." + if (photo) "jpg" else "mp4").also { files.add(it) }
+                size = job.videoSize
+                YtDl.fetch(job.videoUrl!!, result, job.videoSize, { false }, { size = it }) { got ->
+                    if (size > 0) report("İndiriliyor", (got * 99 / size).toInt().coerceIn(0, 99))
                 }
-                mime = "video/mp4"
+                mime = if (photo) "image/jpeg" else "video/mp4"
             } else {
                 val total = (job.videoSize + job.audioSize).coerceAtLeast(1)
                 val v = File(tmp, "${job.id}.video").also { files.add(it) }
@@ -176,7 +180,7 @@ class DownloadService : Service() {
                 Mp3Encoder.merge(v, a, result)
                 mime = "video/mp4"
             }
-            val ext = if (mime == "audio/mpeg") "mp3" else "mp4"
+            val ext = when (mime) { "audio/mpeg" -> "mp3"; "image/jpeg" -> "jpg"; else -> "mp4" }
             val uri = store(result, "$name.$ext", mime)
             Downloads.put(this, Downloads.Item(job.id, job.title, job.kind, "ok", 100, uri.toString(), mime, ""))
             doneNote(job, uri, mime)
@@ -197,14 +201,23 @@ class DownloadService : Service() {
     /** Dosyayı Müzik/Boyraz ya da Filmler/Boyraz klasörüne koyar; açılabilir adresini verir. */
     private fun store(f: File, name: String, mime: String): Uri {
         val audio = mime.startsWith("audio/")
+        val image = mime.startsWith("image/")
+        val dirName = when {
+            audio -> Environment.DIRECTORY_MUSIC
+            image -> Environment.DIRECTORY_PICTURES
+            else -> Environment.DIRECTORY_MOVIES
+        }
         if (Build.VERSION.SDK_INT >= 29) {
-            val coll = if (audio) MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-            else MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val vol = MediaStore.VOLUME_EXTERNAL_PRIMARY
+            val coll = when {
+                audio -> MediaStore.Audio.Media.getContentUri(vol)
+                image -> MediaStore.Images.Media.getContentUri(vol)
+                else -> MediaStore.Video.Media.getContentUri(vol)
+            }
             val v = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                 put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                put(MediaStore.MediaColumns.RELATIVE_PATH,
-                    (if (audio) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES) + "/Boyraz")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$dirName/Boyraz")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = contentResolver.insert(coll, v) ?: throw IllegalStateException("Dosya kaydedilemedi")
@@ -216,7 +229,7 @@ class DownloadService : Service() {
         }
         @Suppress("DEPRECATION")
         val dir = File(
-            Environment.getExternalStoragePublicDirectory(if (audio) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES),
+            Environment.getExternalStoragePublicDirectory(dirName),
             "Boyraz",
         ).apply { mkdirs() }
         var out = File(dir, name)
@@ -234,7 +247,11 @@ class DownloadService : Service() {
         val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         val pi = PendingIntent.getActivity(this, job.id.toInt(), view, PendingIntent.FLAG_IMMUTABLE)
-        val where = if (mime.startsWith("audio/")) "Müzik/Boyraz" else "Filmler/Boyraz"
+        val where = when {
+            mime.startsWith("audio/") -> "Müzik/Boyraz"
+            mime.startsWith("image/") -> "Resimler/Boyraz"
+            else -> "Filmler/Boyraz"
+        }
         nm.notify(job.id.toInt(), Notification.Builder(this, CH_DONE)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle("İndirildi: ${job.title}")

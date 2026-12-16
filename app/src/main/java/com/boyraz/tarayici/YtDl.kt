@@ -33,7 +33,7 @@ object YtDl {
         val id: Long,
         val title: String,
         val artist: String,
-        val kind: String,            // "mp3" ya da "video"
+        val kind: String,            // "mp3", "video" ya da "photo"
         val audioUrl: String?,
         val audioSize: Long,
         val videoUrl: String?,
@@ -134,7 +134,11 @@ object YtDl {
      * YouTube dosyasını parça parça indirir (yavaşlatılmamak için NewPipe'ın yaptığı gibi
      * "range" ve "rn" parametreleriyle, POST isteğiyle).
      */
-    fun fetch(url: String, out: File, expected: Long, cancel: () -> Boolean, progress: (Long) -> Unit) {
+    fun fetch(
+        url: String, out: File, expected: Long, cancel: () -> Boolean,
+        onSize: (Long) -> Unit = {}, progress: (Long) -> Unit,
+    ) {
+        if (Uri.parse(url).path?.startsWith("/videoplayback") != true) return plainFetch(url, out, onSize, progress)
         val chunk = 2L * 1024 * 1024
         var pos = 0L
         var rn = 1
@@ -173,6 +177,46 @@ object YtDl {
             }
         }
         if (pos == 0L) throw java.io.IOException("Boş dosya geldi")
+    }
+
+    /** Sıradan dosya (ör. Instagram): tek GET isteğiyle, kopan bağlantıda baştan dener. */
+    private fun plainFetch(url: String, out: File, onSize: (Long) -> Unit, progress: (Long) -> Unit) {
+        var tries = 0
+        while (true) {
+            try {
+                val c = URL(url).openConnection() as HttpURLConnection
+                c.connectTimeout = 15_000
+                c.readTimeout = 30_000
+                c.instanceFollowRedirects = true
+                c.setRequestProperty("User-Agent", UA)
+                c.setRequestProperty("Referer", "https://www.instagram.com/")
+                c.setRequestProperty("Accept-Encoding", "identity")
+                val code = c.responseCode
+                if (code !in 200..299) throw java.io.IOException("Sunucu $code yanıtı verdi")
+                val len = c.contentLengthLong
+                if (len > 0) onSize(len)
+                var got = 0L
+                FileOutputStream(out).use { fos ->
+                    c.inputStream.use { ins ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = ins.read(buf)
+                            if (n < 0) break
+                            fos.write(buf, 0, n)
+                            got += n
+                            progress(got)
+                        }
+                    }
+                }
+                c.disconnect()
+                if (got == 0L) throw java.io.IOException("Boş dosya geldi")
+                if (len > 0 && got < len) throw java.io.IOException("İndirme yarıda kesildi")
+                return
+            } catch (e: Exception) {
+                if (++tries >= 3) throw e
+                Thread.sleep(1500L * tries)
+            }
+        }
     }
 
     private fun open(url: String, extra: String): HttpURLConnection {

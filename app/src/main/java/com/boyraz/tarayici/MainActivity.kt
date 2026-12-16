@@ -87,6 +87,7 @@ class MainActivity : Activity() {
         var pageBlocked = 0
         var badge = 0
         var pending: String? = null
+        var igPort: WebExtension.Port? = null
     }
 
     private val tabs = mutableListOf<Tab>()
@@ -355,7 +356,7 @@ class MainActivity : Activity() {
 
     private fun renderDownloadBtn() {
         if (::btnDownload.isInitialized) {
-            btnDownload.visibility = if (YtDl.isVideoPage(cur.url)) View.VISIBLE else View.GONE
+            btnDownload.visibility = if (canDownload(cur.url)) View.VISIBLE else View.GONE
         }
     }
 
@@ -443,7 +444,30 @@ class MainActivity : Activity() {
     /** Sayfadaki video/ses oynayınca ya da durunca yardımcı eklentiden gelen haber. */
     private var pagePlaying = false
 
+    /** Instagram sayfasındaki yardımcıdan gelen yanıtı bekleyen iş. */
+    private var igWaiting: ((JSONObject) -> Unit)? = null
+
+    private val igPortDelegate = object : WebExtension.PortDelegate {
+        override fun onPortMessage(message: Any, port: WebExtension.Port) {
+            val o = message as? JSONObject ?: return
+            if (o.optString("t") != "igres") return
+            val cb = igWaiting ?: return
+            igWaiting = null
+            cb(o)
+        }
+
+        override fun onDisconnect(port: WebExtension.Port) {
+            tabs.forEach { if (it.igPort === port) it.igPort = null }
+        }
+    }
+
     private val pageMedia = object : WebExtension.MessageDelegate {
+        override fun onConnect(port: WebExtension.Port) {
+            val t = tabOf(port.sender.session) ?: return
+            t.igPort = port
+            port.setDelegate(igPortDelegate)
+        }
+
         override fun onMessage(
             nativeApp: String,
             message: Any,
@@ -984,7 +1008,7 @@ class MainActivity : Activity() {
             "Yazı boyutu (%$pct)" to { fontDialog() },
         )
         if (!isTv) items.add(1, "TV'de aç" to { castToTv(currentUrl) })
-        if (YtDl.isVideoPage(currentUrl)) items.add(0, "Bu videoyu indir (MP3 / video)" to { downloadDialog(currentUrl) })
+        if (canDownload(currentUrl)) items.add(0, "Bunu indir (MP3 / video)" to { downloadDialog(currentUrl) })
         items.add("Tanıtım: neler yapabilirim?" to { showIntro() })
         dialog()
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
@@ -1106,9 +1130,11 @@ class MainActivity : Activity() {
 
     private var pendingJob: YtDl.Job? = null
 
+    private fun canDownload(url: String) = YtDl.isVideoPage(url) || InstaDl.isPostPage(url)
+
     private fun downloadDialog(url: String) {
-        if (!YtDl.isVideoPage(url)) {
-            toast("Önce bir YouTube videosu aç")
+        if (!canDownload(url)) {
+            toast("Önce bir YouTube videosu ya da Instagram gönderisi aç")
             return
         }
         val wait = dialog()
@@ -1116,27 +1142,56 @@ class MainActivity : Activity() {
             .setMessage("Video bilgileri alınıyor…")
             .setNegativeButton("Vazgeç", null)
             .show()
+        if (InstaDl.isPostPage(url)) {
+            val port = cur.igPort
+            if (port == null) {
+                wait.dismiss()
+                toast("Sayfa daha yükleniyor, birazdan tekrar dene")
+                return
+            }
+            val done = { o: JSONObject ->
+                val r = try { Result.success(InstaDl.options(o)) } catch (e: Throwable) { Result.failure(e) }
+                showOptions(wait, r, false)
+            }
+            igWaiting = done
+            gecko.postDelayed({
+                if (igWaiting === done) {
+                    igWaiting = null
+                    showOptions(wait, Result.failure(IllegalStateException("Instagram yanıt vermedi")), false)
+                }
+            }, 25_000)
+            try {
+                port.postMessage(JSONObject().put("t", "ig"))
+            } catch (e: Exception) {
+                igWaiting = null
+                showOptions(wait, Result.failure(e), false)
+            }
+            return
+        }
         Thread {
             val r = try { Result.success(YtDl.options(url)) } catch (e: Throwable) { Result.failure(e) }
-            runOnUiThread {
-                if (!wait.isShowing || isFinishing) return@runOnUiThread
-                wait.dismiss()
-                r.onSuccess { o ->
-                    dialog()
-                        .setTitle(o.title)
-                        .setItems(o.jobs.map { it.label }.toTypedArray()) { _, i -> startDownload(o.jobs[i]) }
-                        .setNegativeButton("Vazgeç", null)
-                        .show()
-                }.onFailure { e ->
-                    dialog()
-                        .setTitle("Bu video indirilemiyor")
-                        .setMessage((e.message ?: e.javaClass.simpleName) +
-                            "\n\nYouTube sistemini değiştirmiş olabilir; uygulama güncellenince düzelir.")
-                        .setPositiveButton("Tamam", null)
-                        .show()
-                }
-            }
+            runOnUiThread { showOptions(wait, r, true) }
         }.start()
+    }
+
+    private fun showOptions(wait: AlertDialog, r: Result<YtDl.Options>, yt: Boolean) {
+        if (!wait.isShowing || isFinishing) return
+        wait.dismiss()
+        r.onSuccess { o ->
+            dialog()
+                .setTitle(o.title)
+                .setItems(o.jobs.map { it.label }.toTypedArray()) { _, i -> startDownload(o.jobs[i]) }
+                .setNegativeButton("Vazgeç", null)
+                .show()
+        }.onFailure { e ->
+            val why = if (yt) "YouTube sistemini değiştirmiş olabilir; uygulama güncellenince düzelir."
+            else "Instagram'a giriş yapmış olman gerekebilir. Gönderiyi açıp sayfa tam yüklenince tekrar dene."
+            dialog()
+                .setTitle("İndirilemiyor")
+                .setMessage((e.message ?: e.javaClass.simpleName) + "\n\n" + why)
+                .setPositiveButton("Tamam", null)
+                .show()
+        }
     }
 
     private fun startDownload(job: YtDl.Job) {
@@ -1169,7 +1224,7 @@ class MainActivity : Activity() {
             return
         }
         val labels = list.map {
-            val k = if (it.kind == "mp3") "MP3" else "Video"
+            val k = when (it.kind) { "mp3" -> "MP3"; "photo" -> "Fotoğraf"; else -> "Video" }
             when (it.status) {
                 "ok" -> "✓ ${it.title}\n$k · açmak için dokun"
                 "run" -> "↓ ${it.title}\n$k · %${it.pct}"

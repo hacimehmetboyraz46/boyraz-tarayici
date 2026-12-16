@@ -1,18 +1,39 @@
 {
   "manifest_version": 2,
   "name": "Boyraz arka planda oynatma",
-  "version": "1.0",
+  "version": "1.1",
   "browser_specific_settings": {
-    "gecko": { "id": "bgplay@boyraz.tarayici" }
+    "gecko": {
+      "id": "bgplay@boyraz.tarayici"
+    }
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["bg.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "bg.js"
+      ],
       "run_at": "document_start",
       "all_frames": true,
       "match_about_blank": true
+    },
+    {
+      "matches": [
+        "*://*.instagram.com/*"
+      ],
+      "js": [
+        "ig.js"
+      ],
+      "run_at": "document_end",
+      "all_frames": false
     }
   ],
-  "permissions": ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons", "<all_urls>"]
+  "permissions": [
+    "nativeMessaging",
+    "nativeMessagingFromContent",
+    "geckoViewAddons",
+    "<all_urls>"
+  ]
 }

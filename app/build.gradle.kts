@@ -19,11 +19,13 @@ android {
 
     signingConfigs {
         create("boyraz") {
-            // Kişisel, mağaza dışı kurulum için sabit anahtar: güncellemeler üstüne kurulabilsin.
-            storeFile = file("boyraz.keystore")
-            storePassword = "boyraz-tarayici"
+            // Anahtar dosyası depoda şifreli durur; şifre yalnızca GitHub Secrets'ta (IMZA_SIFRESI).
+            val sifre = System.getenv("IMZA_SIFRESI") ?: ""
+            storeFile = file("imza.p12")
+            storeType = "PKCS12"
+            storePassword = sifre
             keyAlias = "boyraz"
-            keyPassword = "boyraz-tarayici"
+            keyPassword = sifre
         }
     }
 

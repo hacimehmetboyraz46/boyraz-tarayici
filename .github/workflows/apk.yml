@@ -24,7 +24,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: APK derle
+        env:
+          IMZA_SIFRESI: ${{ secrets.IMZA_SIFRESI }}
         run: |
+          if [ -z "$IMZA_SIFRESI" ]; then echo "::error::IMZA_SIFRESI gizli anahtarı eklenmemiş (Settings > Secrets and variables > Actions)"; exit 1; fi
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
           ./gradlew --no-daemon -q app:dependencies --configuration releaseRuntimeClasspath | grep -m1 geckoview || true

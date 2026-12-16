@@ -3,7 +3,7 @@
     android:id="@+id/home"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/paper"
+    android:background="@drawable/home_bg"
     android:fillViewport="true">
 
     <LinearLayout

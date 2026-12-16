@@ -3,7 +3,7 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/ink"
+    android:background="@color/night"
     android:fitsSystemWindows="true">
 
     <LinearLayout
@@ -78,8 +78,8 @@
                 android:layout_height="4dp"
                 android:layout_gravity="top"
                 android:max="100"
-                android:progressTint="@color/ink"
-                android:progressBackgroundTint="@color/yellow"
+                android:progressTint="@color/accent_soft"
+                android:progressBackgroundTint="@color/track"
                 android:visibility="gone" />
         </FrameLayout>
     </LinearLayout>

@@ -1,17 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Boyraz" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:colorPrimary">@color/ink</item>
-        <item name="android:colorPrimaryDark">@color/ink</item>
-        <item name="android:colorAccent">@color/ink</item>
-        <item name="android:windowBackground">@color/paper</item>
-        <item name="android:statusBarColor">@color/ink</item>
-        <item name="android:navigationBarColor">@color/ink</item>
+    <style name="Theme.Boyraz" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">@color/night</item>
+        <item name="android:colorPrimaryDark">@color/night</item>
+        <item name="android:colorAccent">@color/accent_soft</item>
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:statusBarColor">@color/night</item>
+        <item name="android:navigationBarColor">@color/night</item>
         <item name="android:fontFamily">@font/inter_medium</item>
         <item name="android:textColor">@color/ink</item>
+        <item name="android:textColorHint">@color/muted</item>
     </style>
-    <style name="Dialog.Boyraz" parent="android:Theme.Material.Light.Dialog.Alert">
-        <item name="android:colorAccent">@color/ink</item>
+    <style name="Dialog.Boyraz" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/accent_soft</item>
+        <item name="android:colorBackground">@color/night2</item>
         <item name="android:fontFamily">@font/inter_medium</item>
     </style>
 </resources>

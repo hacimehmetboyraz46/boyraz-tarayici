@@ -15,9 +15,9 @@ class CursorView(ctx: Context, attrs: AttributeSet?) : View(ctx, attrs) {
         private set
     private var pressed = false
 
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCCFFE600.toInt() }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCC7B88FF.toInt() }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF111111.toInt(); style = Paint.Style.STROKE; strokeWidth = 3 * d
+        color = 0xFF0B1026.toInt(); style = Paint.Style.STROKE; strokeWidth = 3 * d
     }
     private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0x88FFFFFF.toInt(); style = Paint.Style.STROKE; strokeWidth = 6 * d

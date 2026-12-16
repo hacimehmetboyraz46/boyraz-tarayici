@@ -5,9 +5,36 @@
   try { port = browser.runtime.connectNative("boyraz"); } catch (e) { return; }
 
   const ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  const CODE = /\/(?:p|reels?|tv)\/([A-Za-z0-9_-]+)/;
+  // Ekranda en çok görünen öğe (akışta o an izlenen gönderi).
+  function mostVisible(els) {
+    let bestEl = null, bestArea = 0;
+    const vh = innerHeight, vw = innerWidth;
+    for (const el of els) {
+      const r = el.getBoundingClientRect();
+      const w = Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0));
+      const h = Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0));
+      if (w * h > bestArea) { bestArea = w * h; bestEl = el; }
+    }
+    return bestEl;
+  }
+  function codeNear(el) {
+    for (let n = el, i = 0; n && i < 25; n = n.parentElement, i++) {
+      const links = n.querySelectorAll ? n.querySelectorAll('a[href*="/p/"],a[href*="/reel/"],a[href*="/reels/"],a[href*="/tv/"]') : [];
+      for (const a of links) {
+        const m = (a.getAttribute("href") || "").match(CODE);
+        if (m) return m[1];
+      }
+    }
+    return null;
+  }
   const shortcode = () => {
-    const m = location.pathname.match(/\/(?:p|reels?|tv)\/([A-Za-z0-9_-]+)/);
-    return m ? m[1] : null;
+    const m = location.pathname.match(CODE);
+    if (m) return m[1];
+    // Ana akış / keşfet: ekranda görünen gönderinin bağlantısını bul.
+    const posts = document.querySelectorAll("article");
+    const el = mostVisible(posts.length ? posts : document.querySelectorAll("video"));
+    return el ? codeNear(el) : null;
   };
   const mediaId = (c) => {
     let id = 0n;
@@ -82,7 +109,8 @@
 
   function fromPage() {
     const items = [];
-    for (const v of document.querySelectorAll("video")) {
+    const vis = mostVisible(document.querySelectorAll("video"));
+    for (const v of vis ? [vis] : []) {
       const s = v.currentSrc || v.src;
       if (s && s.startsWith("http")) items.push({ v: true, url: s, w: v.videoWidth || 0, h: v.videoHeight || 0 });
     }
@@ -91,9 +119,15 @@
     return { title: "", user: "", items: items };
   }
 
+  let lastCode = "";
   async function info() {
     const code = shortcode();
-    if (!code) throw new Error("Önce bir gönderiyi ya da reels videosunu aç");
+    if (!code) {
+      const r = fromPage();
+      if (r.items.length) return r;
+      throw new Error("Ekranda indirilecek gönderi bulunamadı. Gönderiye dokunup kendi sayfasını aç, sonra tekrar dene");
+    }
+    lastCode = code;
     const errs = [];
     for (const f of [viaApi, viaEmbed]) {
       try {
@@ -111,7 +145,7 @@
     let res;
     try {
       const r = await info();
-      res = { t: "igres", ok: true, title: r.title, user: r.user, items: r.items, code: shortcode() || "" };
+      res = { t: "igres", ok: true, title: r.title, user: r.user, items: r.items, code: lastCode };
     } catch (e) {
       res = { t: "igres", ok: false, err: String((e && e.message) || e) };
     }

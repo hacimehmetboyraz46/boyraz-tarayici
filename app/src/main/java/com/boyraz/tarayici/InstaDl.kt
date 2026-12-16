@@ -14,7 +14,10 @@ object InstaDl {
         val u = try { Uri.parse(url) } catch (e: Exception) { return false }
         val h = (u.host ?: return false).lowercase()
         if (h != "instagram.com" && !h.endsWith(".instagram.com")) return false
-        return POST.containsMatchIn(u.path ?: "")
+        // Gönderi sayfası, ana akış, reels ve keşfet: ekranda görünen gönderi indirilir.
+        val path = u.path ?: "/"
+        return POST.containsMatchIn(path) || path == "/" || path.isEmpty() ||
+            path.startsWith("/explore") || path.startsWith("/reels")
     }
 
     /** Eklentiden gelen yanıttan indirme seçenekleri. */

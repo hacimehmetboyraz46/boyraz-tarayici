@@ -9,59 +9,40 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <include layout="@layout/logo" />
 
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@color/ink"
-            android:orientation="vertical"
-            android:padding="24dp">
+            android:layout_marginTop="28dp"
+            android:layout_marginBottom="24dp"
+            android:baselineAligned="true"
+            android:orientation="vertical">
 
-            <include layout="@layout/logo" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:text="Bugün engellenen reklam ve izleyici"
-                android:textColor="@color/muted"
-                android:textSize="15sp" />
-
-            <TextView
-                android:id="@+id/todayCount"
+            <TextClock
+                android:id="@+id/clock"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/inter_xbold"
+                android:format12Hour="HH:mm"
+                android:format24Hour="HH:mm"
                 android:includeFontPadding="false"
                 android:letterSpacing="-0.03"
-                android:text="0"
-                android:textColor="@color/yellow"
-                android:textSize="60sp" />
-
-            <LinearLayout
-                android:id="@+id/bars"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:orientation="vertical" />
+                android:textColor="@color/ink"
+                android:textSize="64sp" />
 
             <TextView
-                android:id="@+id/allCount"
+                android:id="@+id/dateLine"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:textColor="@color/muted"
-                android:textSize="13sp" />
+                
+                android:textColor="@color/muted_dark"
+                android:textSize="18sp" />
         </LinearLayout>
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="20dp">
-
-            <include layout="@layout/home_main" />
-        </LinearLayout>
+        <include layout="@layout/home_main" />
     </LinearLayout>
 </ScrollView>

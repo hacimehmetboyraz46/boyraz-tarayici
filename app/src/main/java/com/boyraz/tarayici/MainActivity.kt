@@ -64,13 +64,11 @@ class MainActivity : Activity() {
     private lateinit var gecko: GeckoView
     private lateinit var progress: ProgressBar
     private lateinit var urlBar: EditText
-    private lateinit var shield: TextView
+    private lateinit var shield: ImageButton
     private lateinit var cursor: CursorView
     private lateinit var homeSearch: EditText
     private lateinit var grid: GridLayout
-    private lateinit var bars: LinearLayout
-    private lateinit var todayCount: TextView
-    private lateinit var allCount: TextView
+    private lateinit var dateLine: TextView
     private lateinit var nowPlaying: TextView
     private lateinit var updateBanner: TextView
 
@@ -111,9 +109,7 @@ class MainActivity : Activity() {
         cursor = findViewById(R.id.cursor)
         homeSearch = findViewById(R.id.homeSearch)
         grid = findViewById(R.id.grid)
-        bars = findViewById(R.id.bars)
-        todayCount = findViewById(R.id.todayCount)
-        allCount = findViewById(R.id.allCount)
+        dateLine = findViewById(R.id.dateLine)
         nowPlaying = findViewById(R.id.nowPlaying)
         updateBanner = findViewById(R.id.updateBanner)
 
@@ -126,9 +122,6 @@ class MainActivity : Activity() {
         setupSession()
         setupToolbar()
         setupHome()
-        Stats.onChange = {
-            if (home.visibility == View.VISIBLE) renderStats()
-        }
         MediaService.onStopRequested = { runOnUiThread { renderNowPlaying() } }
 
         if (!handleIntent(intent)) showHome()
@@ -560,7 +553,7 @@ class MainActivity : Activity() {
         browser.visibility = View.GONE
         cursor.visibility = View.GONE
         home.visibility = View.VISIBLE
-        renderStats()
+        renderDate()
         renderNowPlaying()
         buildGrid()
         if (isTv) grid.post { grid.getChildAt(0)?.requestFocus() }
@@ -614,12 +607,11 @@ class MainActivity : Activity() {
             val h = hostOf(currentUrl)
             val off = isExempt(currentUrl)
             val b = AlertDialog.Builder(this, R.style.Dialog_Boyraz)
-                .setTitle(if (off) "Bu sitede engel kapalı" else "Bu sayfada ${pageBlocked} engellendi")
+                .setTitle(if (off) "Bu sitede engel kapalı" else "Reklam engeli açık")
                 .setMessage(
                     (if (off) "$h için reklam engeli kapalı. Açmak için aşağıdaki düğmeye bas.\n\n"
                     else "uBlock Origin reklamları, Firefox izleyici koruması da takip kodlarını engelliyor.\n\n" +
-                        "Bir sitede video ya da sayfa düzgün açılmazsa engeli sadece o site için kapatabilirsin.\n\n") +
-                        "Bugün toplam: ${Stats.fmt(Stats.todayTotal().toLong())}"
+                        "Bir sitede video ya da sayfa düzgün açılmazsa engeli sadece o site için kapatabilirsin.")
                 )
                 .setPositiveButton("Tamam", null)
             if (h.isNotEmpty()) {
@@ -660,7 +652,7 @@ class MainActivity : Activity() {
     private fun buildGrid() {
         grid.removeAllViews()
         val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val cols = if (land) 3 else 2
+        val cols = if (land) 6 else 3
         grid.columnCount = cols
         val items: List<Fav?> = Favorites.load(this) + listOf(null)
         val gap = (6 * d).toInt()
@@ -670,7 +662,7 @@ class MainActivity : Activity() {
                 GridLayout.spec(i % cols, 1f),
             ).apply {
                 width = 0
-                height = (96 * d).toInt()
+                height = ((if (land) 132 else 104) * d).toInt()
                 setMargins(gap, gap, gap, gap)
             }
             grid.addView(tile(f, i == 0), lp)
@@ -758,50 +750,20 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- sayaçlar
 
     private fun renderShield() {
-        shield.text = if (isExempt(currentUrl)) "–" else Stats.fmt(pageBlocked.toLong())
+        shield.alpha = if (isExempt(currentUrl)) 0.35f else 1f
     }
 
-    private fun renderStats() {
-        todayCount.text = Stats.fmt(Stats.todayTotal().toLong())
-        allCount.text = "Toplam ${Stats.fmt(Stats.all())} reklam ve izleyici engellendi"
-        bars.removeAllViews()
-        val rows = listOf(
-            "Reklamlar" to Stats.today(Stats.AD),
-            "İzleyiciler" to Stats.today(Stats.TRACK),
-            "Diğer (sosyal, gizli madenci)" to Stats.today(Stats.OTHER),
-        )
-        val max = rows.maxOf { it.second }.coerceAtLeast(1)
-        rows.forEach { (label, v) -> bars.addView(barRow(label, v, max)) }
-    }
-
-    private fun barRow(label: String, v: Int, max: Int): View {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, (12 * d).toInt())
+    /** Ana ekrandaki tarih ve selam: "Salı, 16 Aralık · İyi akşamlar". */
+    private fun renderDate() {
+        val now = java.util.Calendar.getInstance()
+        val selam = when (now.get(java.util.Calendar.HOUR_OF_DAY)) {
+            in 5..10 -> "Günaydın"
+            in 11..16 -> "İyi günler"
+            in 17..21 -> "İyi akşamlar"
+            else -> "İyi geceler"
         }
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        head.addView(TextView(this).apply {
-            text = label
-            setTextColor(0xFFFFFFFF.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(TextView(this).apply {
-            text = Stats.fmt(v.toLong())
-            setTextColor(0xFFFFFFFF.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            gravity = Gravity.END
-        })
-        val track = LinearLayout(this).apply {
-            setBackgroundResource(R.drawable.bar_track)
-            weightSum = max.toFloat()
-        }
-        track.addView(View(this).apply { setBackgroundResource(R.drawable.bar_fill) },
-            LinearLayout.LayoutParams(0, -1, v.toFloat()))
-        row.addView(head)
-        row.addView(track, LinearLayout.LayoutParams(-1, (8 * d).toInt()).apply {
-            topMargin = (6 * d).toInt()
-        })
-        return row
+        val gun = java.text.SimpleDateFormat("EEEE, d MMMM", tr).format(now.time)
+        dateLine.text = gun.replaceFirstChar { it.titlecase(tr) } + " · " + selam
     }
 
     private fun renderNowPlaying() {

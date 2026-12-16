@@ -17,6 +17,6 @@
         android:layout_marginStart="10dp"
         android:fontFamily="@font/inter_xbold"
         android:text="Boyraz Tarayıcı"
-        android:textColor="@color/paper"
+        android:textColor="@color/ink"
         android:textSize="20sp" />
 </LinearLayout>

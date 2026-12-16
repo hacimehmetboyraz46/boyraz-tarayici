@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Telefondan TV'ye gönder: ev ağında TV'yi bulmak için -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- YouTube indirme: arka planda indirme hizmeti; eski Android'de Müzik/Filmler klasörüne yazma -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <!-- Hem TV hem telefon: dokunmatik ekran ve leanback zorunlu değil -->
@@ -74,6 +77,11 @@
             android:name=".UpdateJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
+            android:name=".DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <service
             android:name=".MediaService"

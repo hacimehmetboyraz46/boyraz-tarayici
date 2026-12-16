@@ -73,6 +73,7 @@ class MainActivity : Activity() {
     private lateinit var updateBanner: TextView
 
     private lateinit var tabCount: TextView
+    private lateinit var btnDownload: ImageButton
     private lateinit var recent: LinearLayout
     private lateinit var recentTitle: View
 
@@ -112,6 +113,7 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_VOICE = 7
         private const val REQ_NOTIF = 9
+        private const val REQ_STORAGE = 11
     }
 
     // ---------------------------------------------------------------- yaşam döngüsü
@@ -138,6 +140,7 @@ class MainActivity : Activity() {
         nowPlaying = findViewById(R.id.nowPlaying)
         updateBanner = findViewById(R.id.updateBanner)
         tabCount = findViewById(R.id.btnTabs)
+        btnDownload = findViewById(R.id.btnDownload)
         recent = findViewById(R.id.recent)
         recentTitle = findViewById(R.id.recentTitle)
 
@@ -324,6 +327,13 @@ class MainActivity : Activity() {
         if (browser.visibility == View.VISIBLE) loadPending()
         renderShield()
         renderTabCount()
+        renderDownloadBtn()
+    }
+
+    private fun renderDownloadBtn() {
+        if (::btnDownload.isInitialized) {
+            btnDownload.visibility = if (YtDl.isVideoPage(cur.url)) View.VISIBLE else View.GONE
+        }
     }
 
     private fun loadPending() {
@@ -529,6 +539,7 @@ class MainActivity : Activity() {
             if (t === cur) {
                 if (!urlBar.hasFocus()) urlBar.setText(displayUrl(t.url))
                 renderShield()
+                renderDownloadBtn()
             }
         }
 
@@ -753,6 +764,7 @@ class MainActivity : Activity() {
         findViewById<ImageButton>(R.id.btnReload).setOnClickListener { session.reload() }
         findViewById<ImageButton>(R.id.btnMic).setOnClickListener { voice() }
         tabCount.setOnClickListener { tabsDialog() }
+        btnDownload.setOnClickListener { downloadDialog(currentUrl) }
         findViewById<ImageButton>(R.id.btnMenu).setOnClickListener { menuDialog() }
         shield.setOnClickListener {
             val h = hostOf(currentUrl)
@@ -942,9 +954,11 @@ class MainActivity : Activity() {
             "Sesli ara" to { voice() },
             "Sık açtıklarına ekle" to { addFavoriteDialog(currentUrl, currentTitle) },
             "Geçmiş" to { historyDialog() },
+            "İndirilenler" to { downloadsDialog() },
             "Yazı boyutu (%$pct)" to { fontDialog() },
         )
         if (!isTv) items.add(1, "TV'de aç" to { castToTv(currentUrl) })
+        if (YtDl.isVideoPage(currentUrl)) items.add(0, "Bu videoyu indir (MP3 / video)" to { downloadDialog(currentUrl) })
         items.add("Tanıtım: neler yapabilirim?" to { showIntro() })
         dialog()
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
@@ -1083,6 +1097,99 @@ class MainActivity : Activity() {
         (recent.parent as View).visibility = if (show) View.VISIBLE else View.GONE
     }
 
+    // ---------------------------------------------------------------- YouTube indirme
+
+    private var pendingJob: YtDl.Job? = null
+
+    private fun downloadDialog(url: String) {
+        if (!YtDl.isVideoPage(url)) {
+            toast("Önce bir YouTube videosu aç")
+            return
+        }
+        val wait = dialog()
+            .setTitle("İndir")
+            .setMessage("Video bilgileri alınıyor…")
+            .setNegativeButton("Vazgeç", null)
+            .show()
+        Thread {
+            val r = try { Result.success(YtDl.options(url)) } catch (e: Throwable) { Result.failure(e) }
+            runOnUiThread {
+                if (!wait.isShowing || isFinishing) return@runOnUiThread
+                wait.dismiss()
+                r.onSuccess { o ->
+                    dialog()
+                        .setTitle(o.title)
+                        .setItems(o.jobs.map { it.label }.toTypedArray()) { _, i -> startDownload(o.jobs[i]) }
+                        .setNegativeButton("Vazgeç", null)
+                        .show()
+                }.onFailure { e ->
+                    dialog()
+                        .setTitle("Bu video indirilemiyor")
+                        .setMessage((e.message ?: e.javaClass.simpleName) +
+                            "\n\nYouTube sistemini değiştirmiş olabilir; uygulama güncellenince düzelir.")
+                        .setPositiveButton("Tamam", null)
+                        .show()
+                }
+            }
+        }.start()
+    }
+
+    private fun startDownload(job: YtDl.Job) {
+        if (Build.VERSION.SDK_INT < 29 &&
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingJob = job
+            requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_STORAGE)
+            return
+        }
+        askNotificationPermission()
+        DownloadService.enqueue(this, job)
+        toast("İndirme başladı · bildirimden takip edebilirsin")
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_STORAGE) {
+            val j = pendingJob
+            pendingJob = null
+            if (j != null && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startDownload(j)
+            else if (j != null) toast("Kaydetmek için depolama izni gerekiyor")
+        }
+    }
+
+    private fun downloadsDialog() {
+        val list = Downloads.load(this)
+        if (list.isEmpty()) {
+            toast("Henüz indirilen bir şey yok")
+            return
+        }
+        val labels = list.map {
+            val k = if (it.kind == "mp3") "MP3" else "Video"
+            when (it.status) {
+                "ok" -> "✓ ${it.title}\n$k · açmak için dokun"
+                "run" -> "↓ ${it.title}\n$k · %${it.pct}"
+                "wait" -> "… ${it.title}\n$k · sırada"
+                else -> "✕ ${it.title}\n$k · ${it.err.take(80)}"
+            }
+        }.toTypedArray()
+        dialog()
+            .setTitle("İndirilenler")
+            .setItems(labels) { _, i ->
+                val it = list[i]
+                if (it.status == "ok" && it.uri.isNotEmpty()) {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(it.uri), it.mime)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                    } catch (e: Exception) {
+                        toast("Bu dosyayı açacak uygulama yok")
+                    }
+                }
+            }
+            .setNeutralButton("Listeyi temizle") { _, _ -> Downloads.clearFinished(this) }
+            .setNegativeButton("Kapat", null)
+            .show()
+    }
+
     // ---------------------------------------------------------------- telefondan TV'ye
 
     /** Telefonda: bu sayfayı evdeki TV'de açar. */
@@ -1136,7 +1243,7 @@ class MainActivity : Activity() {
                     "ve sizi takip eden kodları sayfa açılmadan engeller. \"Çerezleri kabul et\" pencereleri de çıkmaz."),
             Slide(R.drawable.ic_play, "Video ve müzik arkada çalsın",
                 "Uygulamadan çıksanız da ekran kapansa da ses devam eder. Bildirimden durdurup başlatabilirsiniz. " +
-                    "YouTube'daki sponsor ve tanıtım kısımları kendiliğinden atlanır."),
+                    "YouTube'daki sponsor kısımları atlanır; videoyu üstteki İndir düğmesiyle MP3 ya da video olarak kaydedebilirsiniz."),
             Slide(R.drawable.ic_mic, "Konuşarak arayın",
                 "Mikrofon düğmesine basıp ne açmak istediğinizi söyleyin: \"YouTube\", \"hava durumu\" ya da " +
                     "herhangi bir soru. TV'de kumandanın mikrofon tuşu da çalışır."),

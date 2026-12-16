@@ -15,6 +15,22 @@ android {
         targetSdk = 35
         versionCode = runNumber
         versionName = "1.$runNumber"
+        externalNativeBuild {
+            cmake { abiFilters("arm64-v8a", "armeabi-v7a") }
+        }
+    }
+
+    externalNativeBuild {
+        cmake { path = file("src/main/cpp/CMakeLists.txt") }
+    }
+
+    packaging {
+        resources {
+            excludes += listOf(
+                "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*",
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+            )
+        }
     }
 
     signingConfigs {
@@ -54,6 +70,7 @@ android {
     }
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -67,4 +84,6 @@ kotlin {
 
 dependencies {
     implementation("org.mozilla.geckoview:geckoview:152.+")
+    implementation("com.github.teamnewpipe:NewPipeExtractor:v0.27.1")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }

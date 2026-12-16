@@ -45,6 +45,8 @@
                 android:textSize="16sp" />
 
             <ImageButton android:id="@+id/btnMic" style="@style/ToolBtn" android:background="@drawable/btn_yellow" android:contentDescription="Sesli ara" android:src="@drawable/ic_mic" />
+            <ImageButton android:id="@+id/btnDownload" style="@style/ToolBtn" android:background="@drawable/btn_yellow" android:contentDescription="İndir (MP3 / video)" android:src="@drawable/ic_download" android:visibility="gone" />
+
             <TextView
                 android:id="@+id/btnTabs"
                 android:layout_width="44dp"

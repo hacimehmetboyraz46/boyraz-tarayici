@@ -1100,15 +1100,12 @@ class MainActivity : Activity() {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                 }
-                val name = TextView(this).apply {
-                    val title = t.title?.takeIf { it.isNotBlank() } ?: if (t.url.startsWith("http")) History.host(t.url) else "Boş sekme"
-                    text = (if (t === cur) "● " else "") + (if (t.priv) "Gizli · " else "") + title +
-                        (if (t.url.startsWith("http")) "\n" + History.host(t.url) else "")
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                    maxLines = 2
-                    ellipsize = android.text.TextUtils.TruncateAt.END
+                val here = t === cur
+                val name = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
                     setPadding(p * 2, p + p / 2, p * 2, p + p / 2)
-                    setBackgroundResource(R.drawable.tile_bg)
+                    // Şu an açık olan sekme dolu mavi kutu, diğerleri cam.
+                    setBackgroundResource(if (here) R.drawable.tile_bg_accent else R.drawable.tile_bg)
                     isFocusable = true
                     isClickable = true
                     setOnClickListener {
@@ -1117,6 +1114,31 @@ class MainActivity : Activity() {
                         if (t.url.startsWith("http")) showBrowser() else showHome()
                     }
                 }
+                val tags = listOfNotNull(if (here) "● ŞU AN BURADASIN" else null, if (t.priv) "🕶 GİZLİ" else null)
+                if (tags.isNotEmpty()) name.addView(TextView(this).apply {
+                    text = tags.joinToString("  ·  ")
+                    typeface = resources.getFont(R.font.inter_xbold)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    letterSpacing = 0.06f
+                    setTextColor(if (here) 0xFFFFFFFF.toInt() else getColor(R.color.accent_soft))
+                    setPadding(0, 0, 0, p / 2)
+                })
+                name.addView(TextView(this).apply {
+                    text = t.title?.takeIf { it.isNotBlank() }
+                        ?: if (t.url.startsWith("http")) History.host(t.url) else "Boş sekme"
+                    if (here) typeface = resources.getFont(R.font.inter_xbold)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                if (t.url.startsWith("http")) name.addView(TextView(this).apply {
+                    text = History.host(t.url)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    setTextColor(if (here) 0xDDFFFFFF.toInt() else getColor(R.color.muted))
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(0, p / 4, 0, 0)
+                })
                 val close = TextView(this).apply {
                     text = "✕"
                     gravity = Gravity.CENTER
@@ -1139,6 +1161,12 @@ class MainActivity : Activity() {
         }
         fill()
         dlg.show()
+        // Açık sekmeye kaydır ve (TV'de) odağı ona ver.
+        list.post {
+            val row = list.getChildAt(tabs.indexOf(cur)) as? ViewGroup ?: return@post
+            (list.parent as? android.widget.ScrollView)?.smoothScrollTo(0, row.top)
+            if (isTv) row.getChildAt(0)?.requestFocus()
+        }
     }
 
     private fun historyDialog() {

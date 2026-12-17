@@ -170,6 +170,9 @@ class MainActivity : Activity() {
         // TV: telefondan gönderilen adresleri dinle.
         if (isTv) Cast.startServer(this) { url -> openFromPhone(url) }
 
+        // İsimsiz kullanım sayacı: günde bir kez, sessizce (kişisel veri yok).
+        Sayac.ping(this, isTv)
+
         // Yeni sürüm denetimi: arka planda 6 saatte bir + her açılışta.
         Updater.schedule(this)
         updateBanner.setOnClickListener { Updater.cached(this)?.let { showUpdateWall(it, force = true) } }

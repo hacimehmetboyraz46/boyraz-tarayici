@@ -1,23 +1,100 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/home"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/home_bg"
-    android:fillViewport="true">
+    android:background="@drawable/home_bg">
 
+    <ScrollView
+        android:id="@+id/homeScroll"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:id="@+id/homeContent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="vertical"
+            android:paddingStart="21dp"
+            android:paddingTop="21dp"
+            android:paddingEnd="21dp"
+            android:paddingBottom="160dp">
+
+            <include layout="@layout/home_main" />
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- Altta sabit: çalan video kartı ve (telefonda) araç çubuğu. -->
     <LinearLayout
+        android:id="@+id/homeBottom"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
         android:orientation="vertical"
-        android:padding="24dp">
+        android:paddingStart="21dp"
+        android:paddingEnd="21dp"
+        android:paddingBottom="13dp">
 
-        <include layout="@layout/logo" />
-
-        <Space
+        <TextView
+            android:id="@+id/nowPlaying"
             android:layout_width="match_parent"
-            android:layout_height="34dp" />
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/tile_bg"
+            android:drawableStart="@drawable/ic_play"
+            android:drawablePadding="13dp"
+            android:ellipsize="end"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:maxLines="2"
+            android:minHeight="55dp"
+            android:paddingStart="16dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="8dp"
+            android:textSize="14sp"
+            android:visibility="gone" />
 
-        <include layout="@layout/home_main" />
+        <LinearLayout
+            android:id="@+id/homeBar"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:background="@drawable/bar_bg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp">
+
+            <FrameLayout style="@style/BarCell">
+                <ImageButton android:id="@+id/hBack" style="@style/ToolBtn" android:layout_gravity="center" android:contentDescription="Geri" android:src="@drawable/ic_back" />
+            </FrameLayout>
+            <FrameLayout style="@style/BarCell">
+                <ImageButton android:id="@+id/hForward" style="@style/ToolBtn" android:layout_gravity="center" android:contentDescription="İleri" android:src="@drawable/ic_forward" />
+            </FrameLayout>
+            <FrameLayout style="@style/BarCell">
+                <ImageButton android:id="@+id/hSaved" style="@style/ToolBtn" android:layout_gravity="center" android:contentDescription="Kaydettiğim sayfalar" android:src="@drawable/ic_book" />
+            </FrameLayout>
+            <FrameLayout style="@style/BarCell">
+                <TextView
+                    android:id="@+id/hTabs"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/tab_box"
+                    android:contentDescription="Sekmeler"
+                    android:focusable="true"
+                    android:fontFamily="@font/inter_xbold"
+                    android:gravity="center"
+                    android:textColor="@color/accent"
+                    android:textSize="11sp" />
+            </FrameLayout>
+            <FrameLayout style="@style/BarCell">
+                <ImageButton android:id="@+id/hMenu" style="@style/ToolBtn" android:layout_gravity="center" android:contentDescription="Menü" android:src="@drawable/ic_more" />
+            </FrameLayout>
+        </LinearLayout>
     </LinearLayout>
-</ScrollView>
+</FrameLayout>

@@ -6,7 +6,7 @@ import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.View
 
-/** TV kumandası için ekranda gezen imleç (fare oku yerine sarı halka). */
+/** TV kumandası için ekranda gezen imleç (fare oku yerine mavi halka). */
 class CursorView(ctx: Context, attrs: AttributeSet?) : View(ctx, attrs) {
     private val d = resources.displayMetrics.density
     var cx = -1f
@@ -15,12 +15,12 @@ class CursorView(ctx: Context, attrs: AttributeSet?) : View(ctx, attrs) {
         private set
     private var pressed = false
 
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCC7B88FF.toInt() }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCC0A5BD8.toInt() }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF0B1026.toInt(); style = Paint.Style.STROKE; strokeWidth = 3 * d
+        color = 0xFFFFFFFF.toInt(); style = Paint.Style.STROKE; strokeWidth = 3 * d
     }
     private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0x88FFFFFF.toInt(); style = Paint.Style.STROKE; strokeWidth = 6 * d
+        color = 0x660A5BD8; style = Paint.Style.STROKE; strokeWidth = 6 * d
     }
     private val fade = Runnable { animate().alpha(0f).setDuration(400).start() }
 

@@ -13,68 +13,15 @@
         android:orientation="vertical"
         android:visibility="gone">
 
+        <!-- İçi cihaza göre doldurulur: toolbar_tv ya da toolbar_phone. -->
         <LinearLayout
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
-            android:layout_height="60dp"
-            android:background="@color/paper"
+            android:layout_height="wrap_content"
+            android:background="@drawable/toolbar_bg"
             android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp">
-
-            <ImageButton android:id="@+id/btnBack" style="@style/ToolBtn" android:contentDescription="Geri" android:src="@drawable/ic_back" />
-            <ImageButton android:id="@+id/btnHome" style="@style/ToolBtn" android:contentDescription="Ana ekran" android:src="@drawable/ic_home" />
-            <ImageButton android:id="@+id/btnReload" style="@style/ToolBtn" android:contentDescription="Yenile" android:src="@drawable/ic_reload" />
-
-            <EditText
-                android:id="@+id/urlBar"
-                android:layout_width="0dp"
-                android:layout_height="44dp"
-                android:layout_marginStart="6dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/url_bg"
-                android:hint="Ara veya adres yaz"
-                android:imeOptions="actionGo"
-                android:inputType="textUri"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:selectAllOnFocus="true"
-                android:singleLine="true"
-                android:textSize="16sp" />
-
-            <ImageButton android:id="@+id/btnMic" style="@style/ToolBtn" android:background="@drawable/btn_yellow" android:contentDescription="Sesli ara" android:src="@drawable/ic_mic" />
-            <ImageButton android:id="@+id/btnDownload" style="@style/ToolBtn" android:background="@drawable/btn_yellow" android:contentDescription="İndir (MP3 / video)" android:src="@drawable/ic_download" android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/btnTabs"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:layout_marginStart="4dp"
-                android:background="@drawable/tab_box"
-                android:contentDescription="Sekmeler"
-                android:focusable="true"
-                android:fontFamily="@font/inter_xbold"
-                android:gravity="center"
-                android:text="1"
-                android:textColor="@color/ink"
-                android:textSize="12sp" />
-
-            <ImageButton android:id="@+id/btnMenu" style="@style/ToolBtn" android:contentDescription="Menü" android:src="@drawable/ic_menu" />
-
-            <ImageButton
-                android:id="@+id/shield"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:layout_marginStart="4dp"
-                android:background="@drawable/chip_dark"
-                android:contentDescription="Reklam engeli"
-                android:focusable="true"
-                android:padding="9dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_shield" />
-        </LinearLayout>
+            android:minHeight="60dp"
+            android:orientation="vertical" />
 
         <FrameLayout
             android:id="@+id/webFrame"
@@ -94,7 +41,7 @@
                 android:layout_height="4dp"
                 android:layout_gravity="top"
                 android:max="100"
-                android:progressTint="@color/accent_soft"
+                android:progressTint="@color/accent"
                 android:progressBackgroundTint="@color/track"
                 android:visibility="gone" />
         </FrameLayout>

@@ -3,8 +3,13 @@
     <style name="ToolBtn">
         <item name="android:layout_width">44dp</item>
         <item name="android:layout_height">44dp</item>
-        <item name="android:layout_marginStart">4dp</item>
         <item name="android:background">@drawable/btn_plain</item>
         <item name="android:scaleType">center</item>
+        <item name="android:tint">@color/accent</item>
+    </style>
+    <style name="BarCell">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
     </style>
 </resources>

@@ -2,6 +2,8 @@ package com.boyraz.tarayici
 
 import android.Manifest
 import android.content.pm.ActivityInfo
+import android.app.Dialog
+import android.content.res.ColorStateList
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DownloadManager
@@ -15,6 +17,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Rect
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.StateListDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -36,6 +42,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.GridLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -77,6 +84,7 @@ class MainActivity : Activity() {
     private lateinit var updateBanner: TextView
 
     private lateinit var tabCount: TextView
+    private lateinit var hTabs: TextView
     private lateinit var btnDownload: ImageButton
     private lateinit var recent: LinearLayout
     private lateinit var recentTitle: View
@@ -156,6 +164,13 @@ class MainActivity : Activity() {
         home = findViewById(R.id.home)
         browser = findViewById(R.id.browser)
         toolbar = findViewById(R.id.toolbar)
+        // Araç çubuğunun düğmeleri cihaza göre: TV'de tek sıra, telefonda adres hapı + alt sıra.
+        layoutInflater.inflate(if (isTv) R.layout.toolbar_tv else R.layout.toolbar_phone, toolbar, true)
+        if (isTv) {
+            toolbar.orientation = LinearLayout.HORIZONTAL
+            val p = (8 * d).toInt()
+            toolbar.setPadding(p * 2, p, p * 2, p)
+        }
         gecko = findViewById(R.id.gecko)
         progress = findViewById(R.id.progress)
         urlBar = findViewById(R.id.urlBar)
@@ -166,6 +181,7 @@ class MainActivity : Activity() {
         nowPlaying = findViewById(R.id.nowPlaying)
         updateBanner = findViewById(R.id.updateBanner)
         tabCount = findViewById(R.id.btnTabs)
+        hTabs = findViewById(R.id.hTabs)
         btnDownload = findViewById(R.id.btnDownload)
         recent = findViewById(R.id.recent)
         recentTitle = findViewById(R.id.recentTitle)
@@ -175,9 +191,6 @@ class MainActivity : Activity() {
         if (!isTv) {
             browser.removeView(toolbar)
             browser.addView(toolbar)
-            // Telefonda yer dar: yenile ve mikrofon menüde.
-            findViewById<View>(R.id.btnReload).visibility = View.GONE
-            findViewById<View>(R.id.btnMic).visibility = View.GONE
         }
 
         val resume = restoreTabs()
@@ -251,7 +264,7 @@ class MainActivity : Activity() {
         wallTag = info.tag
         val p = (24 * d).toInt()
         val overlay = android.widget.FrameLayout(this).apply {
-            setBackgroundColor(0xD90B1026.toInt())
+            setBackgroundColor(0x99141623.toInt())
             isClickable = true
             isFocusable = false
             fitsSystemWindows = true
@@ -270,6 +283,7 @@ class MainActivity : Activity() {
         head.addView(android.widget.ImageView(this).apply {
             setImageResource(R.drawable.ic_download)
             setBackgroundResource(R.drawable.icon_circle)
+            imageTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
             scaleType = android.widget.ImageView.ScaleType.CENTER
         }, LinearLayout.LayoutParams((52 * d).toInt(), (52 * d).toInt()))
         head.addView(LinearLayout(this).apply {
@@ -520,11 +534,20 @@ class MainActivity : Activity() {
     private fun renderPrivate() {
         if (!::cur.isInitialized) return
         val p = cur.priv
-        tabCount.setBackgroundResource(if (p) R.drawable.tab_box_priv else R.drawable.tab_box)
+        val box = if (p) R.drawable.tab_box_priv else R.drawable.tab_box
+        tabCount.setBackgroundResource(box)
+        hTabs.setBackgroundResource(box)
         urlBar.hint = if (p) "Gizli sekme · ara veya adres yaz" else "Ara veya adres yaz"
         homeSearch.hint = if (p) "Gizli ara veya adres yaz" else "Ara veya adres yaz"
         privBanner.visibility = if (p) View.VISIBLE else View.GONE
-        if (home.visibility == View.VISIBLE) buildRecent()
+        if (home.visibility == View.VISIBLE) { buildRecent(); renderHomeBar() }
+    }
+
+    /** Alt çubukta geri/ileri: dönülecek açık sayfa yoksa soluk. */
+    private fun renderHomeBar() {
+        val a = if (cur.url.startsWith("http")) 1f else 0.35f
+        findViewById<View>(R.id.hBack).alpha = a
+        findViewById<View>(R.id.hForward).alpha = a
     }
 
     private fun newTab(priv: Boolean = false) {
@@ -695,7 +718,9 @@ class MainActivity : Activity() {
     }
 
     private fun renderTabCount() {
-        if (::tabCount.isInitialized) tabCount.text = if (tabs.size > 99) "∞" else tabs.size.toString()
+        val n = if (tabs.size > 99) "∞" else tabs.size.toString()
+        if (::tabCount.isInitialized) tabCount.text = n
+        if (::hTabs.isInitialized) hTabs.text = n
     }
 
     /** Sayfadaki video/ses oynayınca ya da durunca yardımcı eklentiden gelen haber. */
@@ -1135,6 +1160,7 @@ class MainActivity : Activity() {
         renderNowPlaying()
         buildGrid()
         buildRecent()
+        if (::cur.isInitialized) renderHomeBar()
         scheduleSave()
         if (isTv) grid.post { grid.getChildAt(0)?.requestFocus() }
     }
@@ -1205,6 +1231,7 @@ class MainActivity : Activity() {
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener {
             if (canGoBack) session.goBack() else showHome()
         }
+        findViewById<ImageButton>(R.id.btnForward).setOnClickListener { session.goForward() }
         findViewById<ImageButton>(R.id.btnHome).setOnClickListener { showHome() }
         findViewById<ImageButton>(R.id.btnReload).setOnClickListener { session.reload() }
         findViewById<ImageButton>(R.id.btnMic).setOnClickListener { voice() }
@@ -1251,21 +1278,51 @@ class MainActivity : Activity() {
             } else false
         }
         findViewById<ImageButton>(R.id.homeMic).setOnClickListener { voice() }
+        findViewById<ImageButton>(R.id.homePrivate).setOnClickListener { newTab(true) }
+        findViewById<ImageButton>(R.id.homeMenu).setOnClickListener { menuDialog() }
+        // Alt çubuk (telefonda): açık sayfaya yenilemeden dön, kaydedilenler, sekmeler, menü.
+        findViewById<ImageButton>(R.id.hBack).setOnClickListener {
+            if (cur.url.startsWith("http")) showBrowser()
+        }
+        findViewById<ImageButton>(R.id.hForward).setOnClickListener {
+            if (cur.url.startsWith("http")) { showBrowser(); session.goForward() }
+        }
+        findViewById<ImageButton>(R.id.hSaved).setOnClickListener { savedPages() }
+        hTabs.setOnClickListener { tabsDialog() }
+        findViewById<ImageButton>(R.id.hMenu).setOnClickListener { menuDialog() }
+        if (isTv) layoutHomeForTv()
         nowPlaying.setOnClickListener {
             tabOf(playingSession)?.let { if (it !== cur) switchTo(it) }
             showBrowser()
         }
     }
 
+    /** TV ana ekranı: alt çubuk yok; mikrofon, gizli sekme ve menü arama satırında. */
+    private fun layoutHomeForTv() {
+        findViewById<View>(R.id.homeBar).visibility = View.GONE
+        findViewById<View>(R.id.homeMenu).visibility = View.VISIBLE
+        val row = findViewById<LinearLayout>(R.id.searchRow)
+        val box = findViewById<ViewGroup>(R.id.searchBox)
+        val mic = findViewById<ImageButton>(R.id.homeMic)
+        box.removeView(mic)
+        mic.setBackgroundResource(R.drawable.search_bg)
+        row.addView(mic, row.indexOfChild(box) + 1, LinearLayout.LayoutParams(px(48), px(48)).apply { marginStart = px(8) })
+        homeSearch.setPadding(px(13), 0, px(13), 0)
+        findViewById<View>(R.id.homeContent).setPadding(px(48), px(28), px(48), px(90))
+        findViewById<View>(R.id.homeBottom).setPadding(px(48), 0, px(48), px(13))
+        grid.setPadding(px(64), 0, px(64), 0)
+    }
+
+    private fun px(dp: Int) = (dp * d).toInt()
+
     private fun buildGrid() {
         grid.removeAllViews()
-        val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         grid.columnCount = Favorites.home.size
-        val gap = (6 * d).toInt()
+        val gap = px(if (isTv) 10 else 3)
         Favorites.home.forEachIndexed { i, f ->
             val lp = GridLayout.LayoutParams(GridLayout.spec(0), GridLayout.spec(i, 1f)).apply {
                 width = 0
-                height = ((if (land) 132 else 104) * d).toInt()
+                height = ViewGroup.LayoutParams.WRAP_CONTENT
                 setMargins(gap, gap, gap, gap)
             }
             grid.addView(tile(f), lp)
@@ -1295,33 +1352,80 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Marka renginde yuvarlak köşeli simge; telefonda altında adı, TV'de büyük kart. */
     private fun tile(f: Fav): View {
+        val site = History.host(f.url)
+        val google = site.startsWith("google")
+        val bg = when {
+            site.startsWith("youtube") -> gradient(
+                GradientDrawable.Orientation.TOP_BOTTOM, 0xFFFF5A50.toInt(), 0xFFE0142B.toInt()
+            )
+            site.startsWith("instagram") -> if (isTv) gradient(
+                GradientDrawable.Orientation.BL_TR, 0xFFC2620A.toInt(), 0xFFC4266B.toInt(), 0xFF6D33BE.toInt()
+            ) else gradient(
+                GradientDrawable.Orientation.BL_TR, 0xFFF59A23.toInt(), 0xFFD9307A.toInt(), 0xFF7B3FD1.toInt()
+            )
+            else -> gradient(GradientDrawable.Orientation.TOP_BOTTOM, 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt())
+        }
+        val icon = TextView(this).apply {
+            text = when {
+                isTv -> f.title
+                site.startsWith("instagram") -> "In"
+                else -> f.title.take(1)
+            }
+            gravity = Gravity.CENTER
+            typeface = resources.getFont(R.font.inter_xbold)
+            includeFontPadding = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isTv) 26f else 28f)
+            setTextColor(if (google) 0xFF1A66E8.toInt() else 0xFFFFFFFF.toInt())
+            background = bg
+            elevation = 4 * d
+            // Parmakla basınca simge hafif koyulaşsın.
+            isDuplicateParentStateEnabled = true
+            foreground = StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_pressed), GradientDrawable().apply {
+                    cornerRadius = 16 * d
+                    setColor(0x26000000)
+                })
+                addState(intArrayOf(), ColorDrawable(0))
+            }
+        }
+        val name = TextView(this).apply {
+            text = f.title
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isTv) 15f else 13f)
+            maxLines = 1
+        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.tile_bg)
-            val p = (16 * d).toInt()
-            setPadding(p, (12 * d).toInt(), p, (12 * d).toInt())
+            gravity = Gravity.CENTER_HORIZONTAL
+            clipChildren = false
+            clipToPadding = false
+            setPadding(0, px(4), 0, px(4))
             isFocusable = true
             isClickable = true
             contentDescription = f.title
             setOnClickListener { openSite(f.url) }
         }
-        val letter = TextView(this).apply {
-            text = f.title.take(1)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
-            typeface = resources.getFont(R.font.inter_xbold)
-            includeFontPadding = false
+        box.addView(icon, if (isTv) LinearLayout.LayoutParams(-1, px(100)) else LinearLayout.LayoutParams(px(64), px(64)))
+        box.addView(name, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(if (isTv) 16 else 8) })
+        if (isTv) box.setOnFocusChangeListener { v, has ->
+            // Kumandayla üstüne gelinen kart büyür, mavi-beyaz çerçeve alır.
+            v.animate().scaleX(if (has) 1.08f else 1f).scaleY(if (has) 1.08f else 1f).setDuration(120).start()
+            icon.foreground = if (has) focusRing() else null
+            name.typeface = resources.getFont(if (has) R.font.inter_xbold else R.font.inter_medium)
         }
-        val name = TextView(this).apply {
-            text = f.title
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
-        box.addView(letter, LinearLayout.LayoutParams(-2, -2))
-        box.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
-        box.addView(name, LinearLayout.LayoutParams(-1, -2))
         return box
+    }
+
+    private fun gradient(dir: GradientDrawable.Orientation, vararg colors: Int) =
+        GradientDrawable(dir, colors).apply { cornerRadius = 16 * d }
+
+    private fun focusRing(): LayerDrawable {
+        val blue = getColor(R.color.accent)
+        val outer = GradientDrawable().apply { cornerRadius = 16 * d; setStroke(px(4), blue) }
+        val inner = GradientDrawable().apply { cornerRadius = 12 * d; setStroke(px(3), 0xFFFFFFFF.toInt()) }
+        return LayerDrawable(arrayOf(outer, inner)).apply { setLayerInset(1, px(4), px(4), px(4), px(4)) }
     }
 
     // ---------------------------------------------------------------- sayaçlar
@@ -1335,7 +1439,9 @@ class MainActivity : Activity() {
         nowPlaying.visibility = if (on) View.VISIBLE else View.GONE
         if (on) {
             val t = MediaService.title
-            nowPlaying.text = if (t.isBlank()) "Arka planda çalıyor" else "Arka planda çalıyor · $t"
+            // İki satır: üstte videonun adı, altta durum.
+            val name = if (t.length > 34) t.take(33).trimEnd() + "…" else t
+            nowPlaying.text = if (name.isBlank()) "Arka planda çalıyor" else "$name\nArka planda çalıyor"
         }
     }
 
@@ -1343,32 +1449,149 @@ class MainActivity : Activity() {
 
     private fun dialog() = AlertDialog.Builder(this, R.style.Dialog_Boyraz)
 
+    private class MenuRow(val icon: Int, val label: String, val value: String?, val click: () -> Unit)
+
+    /** Menü: telefonda alttan açılan kart, TV'de sağdan açılan panel. */
     private fun menuDialog() {
-        val pct = (Gecko.fontFactor(this) * 100).toInt()
-        val items = mutableListOf<Pair<String, () -> Unit>>(
-            "Yeni sekme" to { newTab() },
-            "Yeni gizli sekme" to { newTab(true) },
-            "Sekmeler (${tabs.size})" to { tabsDialog() },
-            "Yenile" to { session.reload() },
-            "Sesli ara" to { voice() },
-            (if (Saved.has(this, currentUrl)) "Kaydettiklerimden çıkar" else "Bu sayfayı kaydet") to { toggleSaved() },
-            "Geçmiş" to { historyDialog() },
-            "Kaydettiğim sayfalar" to { savedPages() },
-            "İndirilenler" to { downloadsDialog() },
-            "Yazı boyutu (%$pct)" to { fontDialog() },
-            "Güvenli DNS (" + (if (Gecko.dnsChoice(this) == 0) "kapalı" else Gecko.DNS[Gecko.dnsChoice(this)].first.substringBefore(" (")) + ")" to { dnsDialog() },
+        val dlg = Dialog(this, R.style.Sheet_Boyraz)
+        fun pick(click: () -> Unit) { dlg.dismiss(); click() }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(16), px(16), px(16), px(16))
+        }
+        content.addView(TextView(this).apply {
+            text = "Boyraz Tarayıcı · sürüm v" + Updater.currentCode(this@MainActivity)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(getColor(R.color.muted))
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(13) })
+
+        // Üstte dört büyük düğme.
+        val saved = currentUrl.startsWith("http") && Saved.has(this, currentUrl)
+        val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun action(icon: Int, label: String, click: () -> Unit) {
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(px(2), px(11), px(2), px(9))
+                setBackgroundResource(R.drawable.tile_bg)
+                isFocusable = true
+                isClickable = true
+                setOnClickListener { pick(click) }
+            }
+            cell.addView(iconView(icon, R.color.accent), LinearLayout.LayoutParams(px(24), px(24)))
+            cell.addView(TextView(this).apply {
+                text = label
+                gravity = Gravity.CENTER
+                maxLines = 2
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
+            val first = quick.childCount == 0
+            quick.addView(cell, LinearLayout.LayoutParams(0, -1, 1f).apply { if (!first) marginStart = px(8) })
+        }
+        action(R.drawable.ic_plus, "Yeni sekme") { newTab() }
+        action(R.drawable.ic_mask, "Gizli sekme") { newTab(true) }
+        if (isTv) action(R.drawable.ic_tv, if (cursorMode) "Kumanda: imleç" else "Kumanda: düğme") { toggleCursorMode() }
+        else action(R.drawable.ic_tv, "TV'de aç") { castToTv(currentUrl) }
+        action(R.drawable.ic_bookmark, if (saved) "Kayıtlı ✓" else "Kaydet") { toggleSaved() }
+        content.addView(quick, LinearLayout.LayoutParams(-1, -2))
+
+        fun group(rows: List<MenuRow>) {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundResource(R.drawable.group_bg)
+            }
+            rows.forEachIndexed { i, r ->
+                if (i > 0) box.addView(hairline(), LinearLayout.LayoutParams(-1, 1).apply { marginStart = px(48) })
+                box.addView(menuRow(r) { pick(r.click) }, LinearLayout.LayoutParams(-1, px(48)))
+            }
+            content.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(13) })
+        }
+        val dns = Gecko.dnsChoice(this)
+        val main = mutableListOf(
+            MenuRow(R.drawable.ic_tabs, "Sekmeler", tabs.size.toString()) { tabsDialog() },
+            MenuRow(R.drawable.ic_reload, "Yenile", null) { session.reload() },
+            MenuRow(R.drawable.ic_mic, "Sesli ara", null) { voice() },
+            MenuRow(R.drawable.ic_clock, "Geçmiş", null) { historyDialog() },
+            MenuRow(R.drawable.ic_book, "Kaydettiğim sayfalar", null) { savedPages() },
+            MenuRow(R.drawable.ic_folder, "İndirilenler", null) { downloadsDialog() },
         )
-        if (!isTv) items.add(1, "TV'de aç" to { castToTv(currentUrl) })
-        else items.add(
-            "Kumanda: " + (if (cursorMode) "imleç (fare) modu" else "düğme modu (ok tuşları)") to { toggleCursorMode() }
+        if (canDownload(currentUrl)) main.add(0, MenuRow(R.drawable.ic_download, "Bunu indir (MP3 / video)", null) {
+            downloadDialog(currentUrl)
+        })
+        group(main)
+        group(
+            listOf(
+                MenuRow(R.drawable.ic_text, "Yazı boyutu", "%" + (Gecko.fontFactor(this) * 100).toInt()) { fontDialog() },
+                MenuRow(R.drawable.ic_lock, "Güvenli DNS",
+                    if (dns == 0) "Kapalı" else Gecko.DNS[dns].first.substringBefore(" (")) { dnsDialog() },
+            )
         )
-        if (canDownload(currentUrl)) items.add(0, "Bunu indir (MP3 / video)" to { downloadDialog(currentUrl) })
-        items.add("Bağlantı testi" to { netTest() })
-        items.add("Tanıtım: neler yapabilirim?" to { showIntro() })
-        dialog()
-            .setTitle("Boyraz Tarayıcı · sürüm v" + Updater.currentCode(this))
-            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
-            .show()
+        group(
+            listOf(
+                MenuRow(R.drawable.ic_search, "Bağlantı testi", null) { netTest() },
+                MenuRow(R.drawable.ic_star, "Tanıtım: neler yapabilirim?", null) { showIntro() },
+            )
+        )
+        content.addView(TextView(this).apply {
+            text = "Vazgeç"
+            gravity = Gravity.CENTER
+            typeface = resources.getFont(R.font.inter_xbold)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextColor(getColor(R.color.accent))
+            setBackgroundResource(R.drawable.tile_bg)
+            isFocusable = true
+            isClickable = true
+            setOnClickListener { dlg.dismiss() }
+        }, LinearLayout.LayoutParams(-1, px(48)).apply { topMargin = px(13) })
+
+        dlg.setContentView(android.widget.ScrollView(this).apply {
+            setBackgroundResource(if (isTv) R.drawable.sheet_side_bg else R.drawable.sheet_bg)
+            isVerticalScrollBarEnabled = false
+            addView(content)
+        })
+        dlg.show()
+        dlg.window?.let { w ->
+            if (isTv) {
+                w.setGravity(Gravity.END)
+                w.setLayout(px(360), ViewGroup.LayoutParams.MATCH_PARENT)
+            } else {
+                w.setGravity(Gravity.BOTTOM)
+                w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                w.setWindowAnimations(android.R.style.Animation_InputMethod)
+            }
+        }
+        if (isTv) quick.getChildAt(0)?.requestFocus()
+    }
+
+    private fun iconView(icon: Int, color: Int) = ImageView(this).apply {
+        setImageResource(icon)
+        imageTintList = ColorStateList.valueOf(getColor(color))
+    }
+
+    private fun hairline() = View(this).apply { setBackgroundColor(getColor(R.color.hairline)) }
+
+    private fun menuRow(r: MenuRow, click: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(px(14), 0, px(10), 0)
+        setBackgroundResource(R.drawable.row_bg)
+        isFocusable = true
+        isClickable = true
+        setOnClickListener { click() }
+        addView(iconView(r.icon, R.color.accent), LinearLayout.LayoutParams(px(22), px(22)))
+        addView(TextView(this@MainActivity).apply {
+            text = r.label
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(12) })
+        if (r.value != null) addView(TextView(this@MainActivity).apply {
+            text = r.value
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(getColor(R.color.muted))
+        })
+        addView(iconView(R.drawable.ic_chevron, R.color.muted), LinearLayout.LayoutParams(px(18), px(18)).apply { marginStart = px(4) })
     }
 
     private fun toggleCursorMode() {
@@ -1428,7 +1651,10 @@ class MainActivity : Activity() {
                 name.addView(TextView(this).apply {
                     text = t.title?.takeIf { it.isNotBlank() }
                         ?: if (t.url.startsWith("http")) History.host(t.url) else "Boş sekme"
-                    if (here) typeface = resources.getFont(R.font.inter_xbold)
+                    if (here) {
+                        typeface = resources.getFont(R.font.inter_xbold)
+                        setTextColor(0xFFFFFFFF.toInt())
+                    }
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
@@ -1521,38 +1747,90 @@ class MainActivity : Activity() {
             .show()
     }
 
-    /** Ana ekrandaki "Son girdiklerin" şeridi. */
+    /** Ana ekrandaki "Son girdiklerin": telefonda gruplu liste, TV'de yan yana üç kart. */
     private fun buildRecent() {
         recent.removeAllViews()
-        fun chip(label: String, click: () -> Unit) {
-            recent.addView(TextView(this).apply {
-                text = label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                maxLines = 1
-                maxWidth = (240 * d).toInt()
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setBackgroundResource(R.drawable.pill)
-                val h = (18 * d).toInt()
-                val v = (11 * d).toInt()
-                setPadding(h, v, h, v)
-                isFocusable = true
-                isClickable = true
-                setOnClickListener { click() }
-            }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (10 * d).toInt() })
-        }
-        // Açık sayfaya yenilemeden geri dön.
-        if (::cur.isInitialized && cur.url.startsWith("http")) {
-            val name = cur.title?.takeIf { it.isNotBlank() } ?: History.host(cur.url)
-            chip("↩  $name") { showBrowser() }
-        }
-        if (tabs.size > 1) chip("▣  ${tabs.size} açık sekme") { tabsDialog() }
         // Gizli sekmede eski gezintiler gösterilmez.
-        val sites = if (::cur.isInitialized && cur.priv) emptyList() else History.recentSites(this, 8)
-        sites.forEach { v -> chip(History.cleanTitle(v)) { openSite(v.url) } }
-        if (sites.isNotEmpty()) chip("Geçmiş →") { historyDialog() }
-        val show = recent.childCount > 0
-        recentTitle.visibility = if (show) View.VISIBLE else View.GONE
-        (recent.parent as View).visibility = if (show) View.VISIBLE else View.GONE
+        val sites = if (::cur.isInitialized && cur.priv) emptyList()
+        else History.recentSites(this, if (isTv) 3 else 5)
+        val show = if (sites.isEmpty()) View.GONE else View.VISIBLE
+        recentTitle.visibility = show
+        recent.visibility = show
+        if (sites.isEmpty()) return
+        if (isTv) {
+            recent.orientation = LinearLayout.HORIZONTAL
+            recent.background = null
+            for (i in 0 until 3) {
+                val v = sites.getOrNull(i)
+                val card = if (v == null) View(this) else recentRow(v).apply {
+                    setBackgroundResource(R.drawable.tile_bg)
+                }
+                recent.addView(card, LinearLayout.LayoutParams(0, px(64), 1f).apply { if (i > 0) marginStart = px(16) })
+            }
+            return
+        }
+        recent.orientation = LinearLayout.VERTICAL
+        recent.setBackgroundResource(R.drawable.group_bg)
+        sites.forEach { v ->
+            recent.addView(recentRow(v), LinearLayout.LayoutParams(-1, px(56)))
+            recent.addView(hairline(), LinearLayout.LayoutParams(-1, 1).apply { marginStart = px(60) })
+        }
+        recent.addView(TextView(this).apply {
+            text = "Tüm geçmiş"
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextColor(getColor(R.color.accent))
+            setBackgroundResource(R.drawable.row_bg)
+            isFocusable = true
+            isClickable = true
+            setOnClickListener { historyDialog() }
+        }, LinearLayout.LayoutParams(-1, px(48)))
+    }
+
+    private fun recentRow(v: Visit): View {
+        val site = History.host(v.url)
+        val palette = intArrayOf(
+            0xFF5B6CFF.toInt(), 0xFFE5487A.toInt(), 0xFF22B59A.toInt(),
+            0xFFF2A33A.toInt(), 0xFF8E5BFF.toInt(), 0xFF2F9BEA.toInt(),
+        )
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(14), 0, px(10), 0)
+            setBackgroundResource(R.drawable.row_bg)
+            isFocusable = true
+            isClickable = true
+            setOnClickListener { openSite(v.url) }
+        }
+        row.addView(TextView(this).apply {
+            text = site.take(1).uppercase(tr)
+            gravity = Gravity.CENTER
+            typeface = resources.getFont(R.font.inter_xbold)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextColor(0xFFFFFFFF.toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 9 * d
+                setColor(palette[Math.floorMod(site.hashCode(), palette.size)])
+            }
+        }, LinearLayout.LayoutParams(px(34), px(34)))
+        val text = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        text.addView(TextView(this).apply {
+            this.text = History.cleanTitle(v)
+            typeface = resources.getFont(R.font.inter_xbold)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        text.addView(TextView(this).apply {
+            this.text = site
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(getColor(R.color.muted))
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        row.addView(text, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(12) })
+        if (!isTv) row.addView(iconView(R.drawable.ic_chevron, R.color.muted), LinearLayout.LayoutParams(px(18), px(18)))
+        return row
     }
 
     // ---------------------------------------------------------------- YouTube indirme
@@ -1732,7 +2010,7 @@ class MainActivity : Activity() {
                     "ve sizi takip eden kodları sayfa açılmadan engeller. \"Çerezleri kabul et\" pencereleri de çıkmaz."),
             Slide(R.drawable.ic_play, "Video ve müzik arkada çalsın",
                 "Uygulamadan çıksanız da ekran kapansa da ses devam eder. Bildirimden durdurup başlatabilirsiniz. " +
-                    "YouTube'daki sponsor kısımları atlanır; videoyu üstteki İndir düğmesiyle MP3 ya da video olarak kaydedebilirsiniz."),
+                    "YouTube'daki sponsor kısımları atlanır; videoyu adres çubuğundaki İndir düğmesiyle MP3 ya da video olarak kaydedebilirsiniz."),
             Slide(R.drawable.ic_mic, "Konuşarak arayın",
                 "Mikrofon düğmesine basıp ne açmak istediğinizi söyleyin: \"YouTube\", \"hava durumu\" ya da " +
                     "herhangi bir soru. TV'de kumandanın mikrofon tuşu da çalışır."),
@@ -1803,6 +2081,7 @@ class MainActivity : Activity() {
         fun render() {
             val sl = slides[i]
             icon.setImageResource(sl.icon)
+            icon.imageTintList = if (sl.icon == R.drawable.ic_shield) null else ColorStateList.valueOf(0xFFFFFFFF.toInt())
             title.text = sl.title
             body.text = sl.text
             dots.text = slides.indices.joinToString(" ") { if (it == i) "●" else "○" }

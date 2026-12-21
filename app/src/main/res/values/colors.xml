@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Cam Gece teması: koyu lacivert zemin, buzlu cam kartlar, mavi-mor ışık -->
-    <color name="night">#0B1026</color>
-    <color name="night2">#161B3D</color>
-    <color name="ink">#F2F4FF</color>
-    <color name="paper">#0B1026</color>
-    <color name="accent">#5B6CFF</color>
-    <color name="accent_soft">#8C9BFF</color>
-    <color name="glass">#17FFFFFF</color>
-    <color name="glass_line">#2EFFFFFF</color>
-    <color name="yellow">#5B6CFF</color>
-    <color name="muted">#A3ABD1</color>
-    <color name="muted_dark">#A3ABD1</color>
-    <color name="track">#26FFFFFF</color>
+    <!-- Açık, Apple tarzı tema: açık zemin, beyaz cam kartlar, mavi vurgu -->
+    <color name="night">#EEF0F7</color>
+    <color name="night2">#F2F2F7</color>
+    <color name="ink">#1C1C1E</color>
+    <color name="paper">#F6F6FA</color>
+    <color name="accent">#0A5BD8</color>
+    <color name="accent_soft">#0A5BD8</color>
+    <color name="glass">#D9FFFFFF</color>
+    <color name="glass_line">#14000000</color>
+    <color name="yellow">#0A5BD8</color>
+    <color name="muted">#55555E</color>
+    <color name="muted_dark">#55555E</color>
+    <color name="track">#1F3C3C43</color>
+    <color name="hairline">#1F3C3C43</color>
 </resources>

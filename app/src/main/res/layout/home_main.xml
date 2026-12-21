@@ -5,83 +5,88 @@
         android:id="@+id/updateBanner"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="18dp"
-        android:background="@drawable/btn_yellow"
+        android:layout_marginBottom="13dp"
+        android:background="@drawable/tile_bg_accent"
         android:focusable="true"
         android:fontFamily="@font/inter_xbold"
-        android:paddingStart="18dp"
-        android:paddingTop="14dp"
-        android:paddingEnd="18dp"
-        android:paddingBottom="14dp"
-        android:textSize="16sp"
+        android:paddingStart="16dp"
+        android:paddingTop="13dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="13dp"
+        android:textColor="#FFFFFF"
+        android:textSize="15sp"
         android:visibility="gone" />
 
     <TextView
         android:id="@+id/privBanner"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="18dp"
+        android:layout_marginBottom="13dp"
         android:background="@drawable/glass_card"
         android:lineSpacingExtra="3dp"
-        android:paddingStart="20dp"
-        android:paddingTop="16dp"
-        android:paddingEnd="20dp"
-        android:paddingBottom="16dp"
-        android:text="🕶  Gizli sekmedesin\nGezdiğin sayfalar geçmişe kaydedilmez. Gizli sekmelerin hepsini kapatınca çerezler ve girişler de silinir. Reklam engeli burada da açık."
-        android:textSize="15sp"
-        android:visibility="gone" />
-
-    <TextView
-        android:id="@+id/nowPlaying"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="end"
-        android:layout_marginBottom="18dp"
-        android:background="@drawable/pill"
-        android:drawableStart="@drawable/ic_play"
-        android:drawablePadding="8dp"
-        android:focusable="true"
-        android:maxLines="1"
-        android:ellipsize="end"
-        android:maxWidth="420dp"
-        android:paddingStart="14dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="18dp"
-        android:paddingBottom="10dp"
-        android:textSize="15sp"
+        android:padding="16dp"
+        android:text="Gizli sekmedesin\nGezdiğin sayfalar geçmişe kaydedilmez. Gizli sekmelerin hepsini kapatınca çerezler ve girişler de silinir. Reklam engeli burada da açık."
+        android:textSize="14sp"
         android:visibility="gone" />
 
     <LinearLayout
+        android:id="@+id/searchRow"
         android:layout_width="match_parent"
-        android:layout_height="64dp"
+        android:layout_height="48dp"
+        android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <EditText
-            android:id="@+id/homeSearch"
+        <FrameLayout
+            android:id="@+id/searchBox"
             android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="@drawable/search_bg"
-            android:drawableStart="@drawable/ic_search"
-            android:drawablePadding="12dp"
-            android:hint="Ara veya adres yaz"
-            android:imeOptions="actionGo"
-            android:inputType="textUri"
-            android:paddingStart="20dp"
-            android:paddingEnd="20dp"
-            android:singleLine="true"
-            android:textColorHint="@color/muted_dark"
-            android:textSize="20sp" />
+            android:layout_height="48dp"
+            android:layout_weight="1">
+
+            <EditText
+                android:id="@+id/homeSearch"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/search_bg"
+                android:drawableStart="@drawable/ic_search"
+                android:drawablePadding="8dp"
+                android:hint="Ara veya adres yaz"
+                android:imeOptions="actionGo"
+                android:inputType="textUri"
+                android:paddingStart="13dp"
+                android:paddingEnd="52dp"
+                android:singleLine="true"
+                android:textColorHint="@color/muted_dark"
+                android:textSize="17sp" />
+
+            <ImageButton
+                android:id="@+id/homeMic"
+                style="@style/ToolBtn"
+                android:layout_gravity="end|center_vertical"
+                android:layout_marginEnd="2dp"
+                android:contentDescription="Sesli ara"
+                android:src="@drawable/ic_mic" />
+        </FrameLayout>
 
         <ImageButton
-            android:id="@+id/homeMic"
-            android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:layout_marginStart="12dp"
-            android:background="@drawable/btn_yellow"
-            android:contentDescription="Sesli ara"
+            android:id="@+id/homePrivate"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/search_bg"
+            android:contentDescription="Gizli sekme aç"
             android:scaleType="center"
-            android:src="@drawable/ic_mic" />
+            android:src="@drawable/ic_mask" />
+
+        <ImageButton
+            android:id="@+id/homeMenu"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/search_bg"
+            android:contentDescription="Menü"
+            android:scaleType="center"
+            android:src="@drawable/ic_more"
+            android:visibility="gone" />
     </LinearLayout>
 
     <GridLayout
@@ -89,6 +94,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="28dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:useDefaultMargins="false" />
 
     <TextView
@@ -96,26 +103,16 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="28dp"
-        android:layout_marginBottom="12dp"
+        android:layout_marginBottom="13dp"
         android:fontFamily="@font/inter_xbold"
         android:text="Son girdiklerin"
-        android:textSize="17sp"
+        android:textSize="20sp"
         android:visibility="gone" />
 
-    <HorizontalScrollView
+    <LinearLayout
+        android:id="@+id/recent"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:clipToPadding="false"
-        android:scrollbars="none"
-        android:visibility="gone">
-
-        <LinearLayout
-            android:id="@+id/recent"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:paddingStart="6dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp" />
-    </HorizontalScrollView>
+        android:orientation="vertical"
+        android:visibility="gone" />
 </merge>

@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginStart="13dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="13dp"
+        android:background="@drawable/url_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageButton
+            android:id="@+id/shield"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="2dp"
+            android:background="@drawable/chip_dark"
+            android:contentDescription="Reklam engeli"
+            android:focusable="true"
+            android:padding="11dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_shield" />
+
+        <EditText
+            android:id="@+id/urlBar"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:background="@null"
+            android:gravity="center"
+            android:hint="Ara veya adres yaz"
+            android:imeOptions="actionGo"
+            android:inputType="textUri"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:selectAllOnFocus="true"
+            android:singleLine="true"
+            android:textSize="16sp" />
+
+        <ImageButton android:id="@+id/btnDownload" style="@style/ToolBtn" android:contentDescription="İndir (MP3 / video)" android:src="@drawable/ic_download" android:visibility="gone" />
+        <ImageButton android:id="@+id/btnMic" style="@style/ToolBtn" android:contentDescription="Sesli ara" android:src="@drawable/ic_mic" android:visibility="gone" />
+        <ImageButton android:id="@+id/btnReload" style="@style/ToolBtn" android:layout_marginEnd="2dp" android:contentDescription="Yenile" android:src="@drawable/ic_reload" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginStart="13dp"
+        android:layout_marginEnd="13dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <FrameLayout style="@style/BarCell">
+            <ImageButton android:id="@+id/btnBack" style="@style/ToolBtn" android:layout_gravity="center" android:contentDescription="Geri" android:src="@drawable/ic_back" />
+        </FrameLayout>
+        <FrameLayout style="@style/BarCell">
+            <ImageButton android:id="@+id/btnForward" style="@style/ToolBtn" android:layout_gravity="center" android:contentDescription="İleri" android:src="@drawable/ic_forward" />
+        </FrameLayout>
+        <FrameLayout style="@style/BarCell">
+            <ImageButton android:id="@+id/btnHome" style="@style/ToolBtn" android:layout_gravity="center" android:contentDescription="Ana ekran" android:src="@drawable/ic_home" />
+        </FrameLayout>
+        <FrameLayout style="@style/BarCell">
+            <TextView
+                android:id="@+id/btnTabs"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_gravity="center"
+                android:background="@drawable/tab_box"
+                android:contentDescription="Sekmeler"
+                android:focusable="true"
+                android:fontFamily="@font/inter_xbold"
+                android:gravity="center"
+                android:text="1"
+                android:textColor="@color/accent"
+                android:textSize="11sp" />
+        </FrameLayout>
+        <FrameLayout style="@style/BarCell">
+            <ImageButton android:id="@+id/btnMenu" style="@style/ToolBtn" android:layout_gravity="center" android:contentDescription="Menü" android:src="@drawable/ic_more" />
+        </FrameLayout>
+    </LinearLayout>
+</merge>

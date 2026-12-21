@@ -14,34 +14,9 @@
 
         <include layout="@layout/logo" />
 
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="28dp"
-            android:layout_marginBottom="24dp"
-            android:baselineAligned="true"
-            android:orientation="horizontal">
-
-            <TextClock
-                android:id="@+id/clock"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="@font/inter_xbold"
-                android:format12Hour="HH:mm"
-                android:format24Hour="HH:mm"
-                android:includeFontPadding="false"
-                android:letterSpacing="-0.03"
-                android:textColor="@color/ink"
-                android:textSize="76sp" />
-
-            <TextView
-                android:id="@+id/dateLine"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="18dp"
-                android:textColor="@color/muted_dark"
-                android:textSize="18sp" />
-        </LinearLayout>
+        <Space
+            android:layout_width="match_parent"
+            android:layout_height="34dp" />
 
         <include layout="@layout/home_main" />
     </LinearLayout>

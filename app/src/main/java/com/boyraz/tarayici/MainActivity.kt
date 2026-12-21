@@ -73,7 +73,6 @@ class MainActivity : Activity() {
     private lateinit var cursor: CursorView
     private lateinit var homeSearch: EditText
     private lateinit var grid: GridLayout
-    private lateinit var dateLine: TextView
     private lateinit var nowPlaying: TextView
     private lateinit var updateBanner: TextView
 
@@ -155,7 +154,6 @@ class MainActivity : Activity() {
         cursor = findViewById(R.id.cursor)
         homeSearch = findViewById(R.id.homeSearch)
         grid = findViewById(R.id.grid)
-        dateLine = findViewById(R.id.dateLine)
         nowPlaying = findViewById(R.id.nowPlaying)
         updateBanner = findViewById(R.id.updateBanner)
         tabCount = findViewById(R.id.btnTabs)
@@ -1007,7 +1005,6 @@ class MainActivity : Activity() {
         browser.visibility = View.GONE
         cursor.visibility = View.GONE
         home.visibility = View.VISIBLE
-        renderDate()
         renderNowPlaying()
         buildGrid()
         buildRecent()
@@ -1297,19 +1294,6 @@ class MainActivity : Activity() {
 
     private fun renderShield() {
         shield.alpha = if (isExempt(currentUrl)) 0.35f else 1f
-    }
-
-    /** Ana ekrandaki tarih ve selam: "Salı, 16 Aralık · İyi akşamlar". */
-    private fun renderDate() {
-        val now = java.util.Calendar.getInstance()
-        val selam = when (now.get(java.util.Calendar.HOUR_OF_DAY)) {
-            in 5..10 -> "Günaydın"
-            in 11..16 -> "İyi günler"
-            in 17..21 -> "İyi akşamlar"
-            else -> "İyi geceler"
-        }
-        val gun = java.text.SimpleDateFormat("EEEE, d MMMM", tr).format(now.time)
-        dateLine.text = gun.replaceFirstChar { it.titlecase(tr) } + " · " + selam
     }
 
     private fun renderNowPlaying() {

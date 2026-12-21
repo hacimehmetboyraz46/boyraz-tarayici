@@ -100,6 +100,7 @@ class MainActivity : Activity() {
         var resumeAt = 0.0
         var resumeDur = 0.0
         var resumeUntil = 0L
+        var resumePlay = false
     }
 
     private val tabs = mutableListOf<Tab>()
@@ -183,6 +184,7 @@ class MainActivity : Activity() {
         setupToolbar()
         setupHome()
         MediaService.onStopRequested = { runOnUiThread { renderNowPlaying() } }
+        MediaService.onAppClosed = { closeAll() }
 
         if (!handleIntent(intent)) {
             if (resume) showBrowser() else showHome()
@@ -350,8 +352,14 @@ class MainActivity : Activity() {
         handleIntent(intent)
     }
 
+    override fun onPause() {
+        saveTabs()
+        super.onPause()
+    }
+
     override fun onStart() {
         super.onStart()
+        stopped = false
         session.setActive(true)
         renderNowPlaying()
         renderUpdate(Updater.cached(this))
@@ -360,6 +368,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        stopped = true
         Stats.flushNow()
         saveTabs()
         // Instagram arka planda çalmaz.
@@ -386,8 +395,27 @@ class MainActivity : Activity() {
         Stats.onChange = null
         MediaService.onStopRequested = null
         if (isTv) Cast.stopServer(this)
-        if (isFinishing) MediaService.stop(this)
+        if (isFinishing) {
+            closeAll()
+            MediaService.stop(this)
+        }
         super.onDestroy()
+    }
+
+    private var stopped = false
+    private var closed = false
+
+    /** Uygulama kapatılıyor: yeri kaydet, sonra bütün sayfaları (ve seslerini) durdur. */
+    private fun closeAll() {
+        if (closed || !::cur.isInitialized) return
+        saveTabs()
+        closed = true
+        pagePlaying = false
+        playingSession = null
+        MediaService.media = null
+        MediaService.playing = false
+        try { gecko.releaseSession() } catch (_: Exception) {}
+        tabs.forEach { try { if (it.s.isOpen) it.s.close() } catch (_: Exception) {} }
     }
 
     private fun handleIntent(i: Intent?): Boolean {
@@ -534,7 +562,7 @@ class MainActivity : Activity() {
         t.pending = null
         val state = t.state
         t.state = null
-        if (t.resumeAt > 0) t.resumeUntil = SystemClock.elapsedRealtime() + 90_000
+        if (t.resumeAt > 0) t.resumeUntil = SystemClock.elapsedRealtime() + 300_000
         val go = {
             if (state == null) t.s.loadUri(p)
             else {
@@ -596,15 +624,19 @@ class MainActivity : Activity() {
     private fun saveTabs() {
         savePending = false
         home.removeCallbacks(saveRun)
+        if (closed) return
         val a = org.json.JSONArray()
         // Gizli sekmeler hiçbir yere kaydedilmez.
         val keep = tabs.filter { !it.priv }
         keep.forEach {
+            // Kayıtlı yere henüz sarılmadıysa o kayıt korunur.
+            val waiting = it.resumeAt > 0
             val o = JSONObject()
                 .put("u", it.pending ?: it.url)
                 .put("t", it.title ?: "")
-                .put("c", it.vidCur)
-                .put("d", it.vidDur)
+                .put("c", if (waiting) it.resumeAt + 3 else it.vidCur)
+                .put("d", if (waiting) it.resumeDur else it.vidDur)
+                .put("p", if (waiting) it.resumePlay else pagePlaying && playingSession === it.s)
             val state = it.savedState
             if (state != null && state.length < 150_000) o.put("s", state)
             a.put(o)
@@ -653,6 +685,7 @@ class MainActivity : Activity() {
                 if (t.vidCur > 10 && t.vidCur < t.vidDur - 15) {
                     t.resumeAt = t.vidCur - 3
                     t.resumeDur = t.vidDur
+                    t.resumePlay = o.optBoolean("p")
                 }
             }
         } catch (_: Exception) {}
@@ -711,8 +744,10 @@ class MainActivity : Activity() {
                 }
                 "vidres" -> onVideoResult(o)
                 "pos" -> tabOf(sender.session)?.let {
-                    // Açılışta henüz sarılmadıysa baştaki saniyeler kaydı ezmesin.
-                    if (it.resumeAt > 0 && SystemClock.elapsedRealtime() < it.resumeUntil) return null
+                    // Açılışta henüz sarılmadıysa aynı videonun baştaki saniyeleri kaydı ezmesin.
+                    if (it.resumeAt > 0 && SystemClock.elapsedRealtime() < it.resumeUntil &&
+                        kotlin.math.abs(o.optDouble("dur") - it.resumeDur) < 3
+                    ) return null
                     it.vidCur = o.optDouble("cur", 0.0)
                     it.vidDur = o.optDouble("dur", 0.0)
                     scheduleSave()
@@ -721,9 +756,9 @@ class MainActivity : Activity() {
                     val t = tabOf(sender.session) ?: return null
                     val match = t.resumeAt > 0 && SystemClock.elapsedRealtime() < t.resumeUntil &&
                         kotlin.math.abs(o.optDouble("dur") - t.resumeDur) < 3
-                    val at = if (match) t.resumeAt else 0.0
+                    val answer = JSONObject().put("at", if (match) t.resumeAt else 0.0).put("play", t.resumePlay)
                     if (match) t.resumeAt = 0.0
-                    return GeckoResult.fromValue<Any>(at)
+                    return GeckoResult.fromValue<Any>(answer)
                 }
                 "play" -> if (!pagePlaying) {
                     pagePlaying = true
@@ -834,6 +869,7 @@ class MainActivity : Activity() {
             if (t.url != (url ?: "")) {
                 t.vidCur = 0.0
                 t.vidDur = 0.0
+                if (hasUserGesture) t.resumeAt = 0.0
             }
             t.url = url ?: ""
             scheduleSave()
@@ -946,7 +982,7 @@ class MainActivity : Activity() {
         override fun onSessionStateChange(session: GeckoSession, sessionState: GeckoSession.SessionState) {
             val t = tabOf(session) ?: return
             t.savedState = sessionState.toString()
-            scheduleSave()
+            if (stopped) saveTabs() else scheduleSave()
         }
     }
 

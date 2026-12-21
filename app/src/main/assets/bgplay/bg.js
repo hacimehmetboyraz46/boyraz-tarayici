@@ -59,8 +59,12 @@
   function askResume(e) {
     const v = e.target;
     if (!longVideo(v)) return;
-    sendNative({ t: "resume", dur: v.duration }).then((at) => {
-      if (at > 0 && Math.abs(v.currentTime - at) > 5) v.currentTime = at;
+    sendNative({ t: "resume", dur: v.duration }).then((r) => {
+      if (!r || !(r.at > 0)) return;
+      if (Math.abs(v.currentTime - r.at) > 5) v.currentTime = r.at;
+      // Kapatırken oynuyorsa sürsün, duraklatılmışsa duraklatılmış kalsın.
+      if (r.play) { if (v.paused) v.play().catch(() => {}); }
+      else v.pause();
     });
   }
   document.addEventListener("loadedmetadata", askResume, true);

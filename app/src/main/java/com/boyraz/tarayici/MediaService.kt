@@ -29,6 +29,8 @@ class MediaService : Service() {
         var running = false
             private set
         var onStopRequested: (() -> Unit)? = null
+        /** Uygulama son uygulamalardan kaydırılıp kapatıldı. */
+        var onAppClosed: (() -> Unit)? = null
 
         fun start(ctx: Context) {
             val i = Intent(ctx, MediaService::class.java)
@@ -70,6 +72,15 @@ class MediaService : Service() {
             startForeground(ID, n)
         }
         return START_NOT_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Uygulama kapatıldı: video orada dursun, arka planda çalmaya devam etmesin.
+        onAppClosed?.invoke()
+        media?.pause()
+        playing = false
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {

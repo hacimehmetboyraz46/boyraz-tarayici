@@ -78,8 +78,6 @@ class MainActivity : Activity() {
 
     private lateinit var tabCount: TextView
     private lateinit var btnDownload: ImageButton
-    private lateinit var recent: LinearLayout
-    private lateinit var recentTitle: View
     private lateinit var privBanner: View
 
     /** Bir sekme: kendi Gecko oturumu ve sayfa durumu. */
@@ -158,8 +156,6 @@ class MainActivity : Activity() {
         updateBanner = findViewById(R.id.updateBanner)
         tabCount = findViewById(R.id.btnTabs)
         btnDownload = findViewById(R.id.btnDownload)
-        recent = findViewById(R.id.recent)
-        recentTitle = findViewById(R.id.recentTitle)
         privBanner = findViewById(R.id.privBanner)
 
         // Telefonda araç çubuğu altta (başparmağa yakın), TV'de üstte.
@@ -478,7 +474,7 @@ class MainActivity : Activity() {
         renderTvChrome()
     }
 
-    /** Gizli sekmedeyken: sekme kutusu dolu renk, ana ekranda uyarı, son girilenler gizli. */
+    /** Gizli sekmedeyken: sekme kutusu dolu renk, ana ekranda uyarı. */
     private fun renderPrivate() {
         if (!::cur.isInitialized) return
         val p = cur.priv
@@ -486,7 +482,6 @@ class MainActivity : Activity() {
         urlBar.hint = if (p) "Gizli sekme · ara veya adres yaz" else "Ara veya adres yaz"
         homeSearch.hint = if (p) "Gizli ara veya adres yaz" else "Ara veya adres yaz"
         privBanner.visibility = if (p) View.VISIBLE else View.GONE
-        if (home.visibility == View.VISIBLE) buildRecent()
     }
 
     private fun newTab(priv: Boolean = false) {
@@ -547,7 +542,6 @@ class MainActivity : Activity() {
         }
         try { if (t.s.isOpen) t.s.close() } catch (_: Exception) {}
         renderTabCount()
-        if (home.visibility == View.VISIBLE) buildRecent()
     }
 
     private fun restartTab(t: Tab) {
@@ -1007,7 +1001,6 @@ class MainActivity : Activity() {
         home.visibility = View.VISIBLE
         renderNowPlaying()
         buildGrid()
-        buildRecent()
         if (isTv) grid.post { grid.getChildAt(0)?.requestFocus() }
     }
 
@@ -1057,7 +1050,7 @@ class MainActivity : Activity() {
     private fun openInput(text: String) {
         val t = text.trim()
         if (t.isEmpty()) return
-        val fav = Favorites.match(this, t)
+        val fav = Favorites.match(t)
         val url = when {
             fav != null -> fav.url
             Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://.*").matches(t) -> t
@@ -1124,69 +1117,21 @@ class MainActivity : Activity() {
             tabOf(playingSession)?.let { if (it !== cur) switchTo(it) }
             showBrowser()
         }
-        findViewById<TextView>(R.id.hint).text =
-            (if (isTv) "Kumanda: ◀ ▶ gez · OK aç · Geri tuşu geri gider · OK'a basılı tut: kutuyu kaldır"
-            else "Bir kutuyu kaldırmak için üstüne basılı tut") + "\nSürüm v" + Updater.currentCode(this)
     }
 
     private fun buildGrid() {
         grid.removeAllViews()
         val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val cols = if (land) 6 else 3
-        grid.columnCount = cols
-        val items: List<Fav?> = Favorites.load(this) + listOf(null)
+        grid.columnCount = Favorites.home.size
         val gap = (6 * d).toInt()
-        // İlk kutu: "Kaydettiğim sayfalar" klasörü.
-        (listOf<Fav?>(null) + items).forEachIndexed { i, f ->
-            val lp = GridLayout.LayoutParams(
-                GridLayout.spec(i / cols),
-                GridLayout.spec(i % cols, 1f),
-            ).apply {
+        Favorites.home.forEachIndexed { i, f ->
+            val lp = GridLayout.LayoutParams(GridLayout.spec(0), GridLayout.spec(i, 1f)).apply {
                 width = 0
                 height = ((if (land) 132 else 104) * d).toInt()
                 setMargins(gap, gap, gap, gap)
             }
-            grid.addView(if (i == 0) folderTile() else tile(f, false), lp)
+            grid.addView(tile(f), lp)
         }
-    }
-
-    private fun folderTile(): View {
-        val n = Saved.load(this).size
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.tile_bg_accent)
-            val p = (16 * d).toInt()
-            setPadding(p, (12 * d).toInt(), p, (12 * d).toInt())
-            isFocusable = true
-            isClickable = true
-            contentDescription = "Kaydettiğim sayfalar"
-            setOnClickListener { savedPages() }
-        }
-        val top = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        top.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.ic_folder) },
-            LinearLayout.LayoutParams((30 * d).toInt(), (30 * d).toInt()))
-        top.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
-        if (n > 0) top.addView(TextView(this).apply {
-            text = n.toString()
-            typeface = resources.getFont(R.font.inter_xbold)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setBackgroundResource(R.drawable.pill)
-            setPadding((10 * d).toInt(), (2 * d).toInt(), (10 * d).toInt(), (2 * d).toInt())
-        })
-        val name = TextView(this).apply {
-            text = "Kaydettiğim sayfalar"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            setLineSpacing(0f, 0.95f)
-        }
-        box.addView(top, LinearLayout.LayoutParams(-1, -2))
-        box.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
-        box.addView(name, LinearLayout.LayoutParams(-1, -2))
-        return box
     }
 
     private fun savedPages() {
@@ -1212,24 +1157,25 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun tile(f: Fav?, accent: Boolean): View {
+    private fun tile(f: Fav): View {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(if (accent) R.drawable.tile_bg_accent else R.drawable.tile_bg)
+            setBackgroundResource(R.drawable.tile_bg)
             val p = (16 * d).toInt()
             setPadding(p, (12 * d).toInt(), p, (12 * d).toInt())
             isFocusable = true
             isClickable = true
-            contentDescription = f?.title ?: "Kutu ekle"
+            contentDescription = f.title
+            setOnClickListener { openSite(f.url) }
         }
         val letter = TextView(this).apply {
-            text = f?.title?.firstOrNull()?.uppercase(tr) ?: "+"
+            text = f.title.take(1)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
             typeface = resources.getFont(R.font.inter_xbold)
             includeFontPadding = false
         }
         val name = TextView(this).apply {
-            text = f?.title ?: "Ekle"
+            text = f.title
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -1237,57 +1183,7 @@ class MainActivity : Activity() {
         box.addView(letter, LinearLayout.LayoutParams(-2, -2))
         box.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
         box.addView(name, LinearLayout.LayoutParams(-1, -2))
-        box.setOnClickListener {
-            if (f == null) addFavoriteDialog("", null) else openSite(f.url)
-        }
-        box.setOnLongClickListener {
-            if (f != null) {
-                AlertDialog.Builder(this, R.style.Dialog_Boyraz)
-                    .setTitle("\"${f.title}\" kaldırılsın mı?")
-                    .setPositiveButton("Kaldır") { _, _ ->
-                        Favorites.remove(this, f); buildGrid()
-                    }
-                    .setNegativeButton("Vazgeç", null)
-                    .show()
-            }
-            true
-        }
         return box
-    }
-
-    private fun addFavoriteDialog(url: String, title: String?) {
-        val p = (20 * d).toInt()
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(p, p / 2, p, 0)
-        }
-        val name = EditText(this).apply {
-            hint = "Ad (ör. Sahibinden)"
-            setSingleLine()
-            if (url.startsWith("http")) setText(Favorites.titleFor(url, title))
-        }
-        val addr = EditText(this).apply {
-            hint = "Adres (ör. sahibinden.com)"
-            setSingleLine()
-            inputType = InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_CLASS_TEXT
-            setText(url)
-        }
-        box.addView(name)
-        box.addView(addr)
-        AlertDialog.Builder(this, R.style.Dialog_Boyraz)
-            .setTitle("Sık açtıklarına ekle")
-            .setView(box)
-            .setPositiveButton("Ekle") { _, _ ->
-                var u = addr.text.toString().trim()
-                if (u.isEmpty()) return@setPositiveButton
-                if (!u.contains("://")) u = "https://$u"
-                val n = name.text.toString().trim().ifEmpty { Favorites.titleFor(u, null) }
-                Favorites.add(this, Fav(n, u))
-                if (home.visibility == View.VISIBLE) buildGrid()
-                toast("\"$n\" eklendi")
-            }
-            .setNegativeButton("Vazgeç", null)
-            .show()
     }
 
     // ---------------------------------------------------------------- sayaçlar
@@ -1318,7 +1214,6 @@ class MainActivity : Activity() {
             "Yenile" to { session.reload() },
             "Sesli ara" to { voice() },
             (if (Saved.has(this, currentUrl)) "Kaydettiklerimden çıkar" else "Bu sayfayı kaydet") to { toggleSaved() },
-            "Sık açtıklarına ekle" to { addFavoriteDialog(currentUrl, currentTitle) },
             "Geçmiş" to { historyDialog() },
             "Kaydettiğim sayfalar" to { savedPages() },
             "İndirilenler" to { downloadsDialog() },
@@ -1333,6 +1228,7 @@ class MainActivity : Activity() {
         items.add("Bağlantı testi" to { netTest() })
         items.add("Tanıtım: neler yapabilirim?" to { showIntro() })
         dialog()
+            .setTitle("Boyraz Tarayıcı · sürüm v" + Updater.currentCode(this))
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
             .show()
     }
@@ -1485,40 +1381,6 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Kapat", null)
             .show()
-    }
-
-    /** Ana ekrandaki "Son girdiklerin" şeridi. */
-    private fun buildRecent() {
-        recent.removeAllViews()
-        fun chip(label: String, click: () -> Unit) {
-            recent.addView(TextView(this).apply {
-                text = label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                maxLines = 1
-                maxWidth = (240 * d).toInt()
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setBackgroundResource(R.drawable.pill)
-                val h = (18 * d).toInt()
-                val v = (11 * d).toInt()
-                setPadding(h, v, h, v)
-                isFocusable = true
-                isClickable = true
-                setOnClickListener { click() }
-            }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (10 * d).toInt() })
-        }
-        // Açık sayfaya yenilemeden geri dön.
-        if (::cur.isInitialized && cur.url.startsWith("http")) {
-            val name = cur.title?.takeIf { it.isNotBlank() } ?: History.host(cur.url)
-            chip("↩  $name") { showBrowser() }
-        }
-        if (tabs.size > 1) chip("▣  ${tabs.size} açık sekme") { tabsDialog() }
-        // Gizli sekmede eski gezintiler gösterilmez.
-        val sites = if (::cur.isInitialized && cur.priv) emptyList() else History.recentSites(this, 8)
-        sites.forEach { v -> chip(History.cleanTitle(v)) { openSite(v.url) } }
-        if (sites.isNotEmpty()) chip("Geçmiş →") { historyDialog() }
-        val show = recent.childCount > 0
-        recentTitle.visibility = if (show) View.VISIBLE else View.GONE
-        (recent.parent as View).visibility = if (show) View.VISIBLE else View.GONE
     }
 
     // ---------------------------------------------------------------- YouTube indirme
@@ -1706,7 +1568,7 @@ class MainActivity : Activity() {
                 (if (isTv) "Telefonda bulduğunuz videoyu, telefondaki Boyraz Tarayıcı'dan ya da YouTube'un \"Paylaş\" " +
                     "düğmesinden \"TV'de aç\"ı seçerek bu TV'de açabilirsiniz. "
                 else "Menüden \"TV'de aç\" ile sayfayı evdeki TV'ye gönderin; YouTube'un \"Paylaş\" listesinde de vardır. ") +
-                    "Birden çok sekme açık kalır, geçmiş ana ekranda durur, yazı boyutunu menüden büyütebilirsiniz."),
+                    "Birden çok sekme açık kalır, geçmişe menüden bakılır, yazı boyutunu menüden büyütebilirsiniz."),
         )
         val root = window.decorView as ViewGroup
         val p = (24 * d).toInt()
@@ -1832,10 +1694,6 @@ class MainActivity : Activity() {
                     }
                     else -> load(url)
                 }
-            }
-            if (home.visibility == View.VISIBLE) {
-                buildRecent()
-                buildGrid()
             }
             return
         }

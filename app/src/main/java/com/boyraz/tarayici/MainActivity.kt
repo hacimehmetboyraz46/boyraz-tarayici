@@ -57,6 +57,10 @@ import java.net.URLEncoder
 import java.util.Locale
 import kotlin.math.min
 
+/** youtube.com/tv yalnızca televizyon tarayıcılarına açılır. */
+private const val TV_UA = "Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) " +
+    "76.0.3809.146/6.0 TV Safari/537.36"
+
 class MainActivity : Activity() {
 
     private lateinit var home: View
@@ -110,6 +114,13 @@ class MainActivity : Activity() {
     private var playingSession: GeckoSession? = null
     private var isTv = false
     private var fullScreen = false
+    /** TV'de eski imleç (fare) modu; varsayılan kapalı: ok tuşları düğmeden düğmeye gider. */
+    private var cursorMode = false
+    private var backLong: Runnable? = null
+    private var backWasLong = false
+    private var ytTvBlockedUntil = 0L
+    private var ytTvLast = 0L
+    private var ytHintShown = false
     private var videoYonuBelli = false
     /** Adres kutusunda en son uygulamanın gösterdiği yazı (kullanıcı değiştirdi mi anlamak için). */
     private var shownUrl = ""
@@ -132,6 +143,7 @@ class MainActivity : Activity() {
         isTv = ui.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
             packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
         setContentView(R.layout.activity_main)
+        cursorMode = getSharedPreferences("app", MODE_PRIVATE).getBoolean("cursorMode", false)
 
         home = findViewById(R.id.home)
         browser = findViewById(R.id.browser)
@@ -465,6 +477,7 @@ class MainActivity : Activity() {
         renderTabCount()
         renderDownloadBtn()
         renderPrivate()
+        renderTvChrome()
     }
 
     /** Gizli sekmedeyken: sekme kutusu dolu renk, ana ekranda uyarı, son girilenler gizli. */
@@ -483,6 +496,17 @@ class MainActivity : Activity() {
         switchTo(tabs.last())
         showHome()
         if (priv) toast("Gizli sekme açıldı")
+    }
+
+    /** YouTube TV arayüzü tam ekran görünsün: araç çubuğu gizlenir. */
+    private fun renderTvChrome() {
+        if (!isTv || fullScreen) return
+        val hide = isYoutubeTv(cur.url)
+        if (hide && toolbar.visibility == View.VISIBLE) {
+            toolbar.visibility = View.GONE
+            gecko.requestFocus()
+            if (!ytHintShown) { ytHintShown = true; toast("Ana ekran için Geri tuşunu basılı tut") }
+        } else if (!hide) toolbar.visibility = View.VISIBLE
     }
 
     private fun renderDownloadBtn() {
@@ -615,6 +639,14 @@ class MainActivity : Activity() {
             val title = o.optString("title")
             if (title.isNotBlank() && MediaService.title.isBlank()) MediaService.title = title
             when (o.optString("t")) {
+                "tvnav" -> return GeckoResult.fromValue<Any>(isTv && !cursorMode)
+                "tap" -> if (sender.session === cur.s && browser.visibility == View.VISIBLE) {
+                    tap(o.optDouble("x").toFloat(), o.optDouble("y").toFloat())
+                }
+                "toolbar" -> if (sender.session === cur.s && browser.visibility == View.VISIBLE) {
+                    findViewById<View>(R.id.btnHome).requestFocus()
+                }
+                "vidres" -> onVideoResult(o)
                 "play" -> if (!pagePlaying) {
                     pagePlaying = true
                     sender.session?.let { playingSession = it }
@@ -722,8 +754,11 @@ class MainActivity : Activity() {
         ) {
             val t = tabOf(session) ?: return
             t.url = url ?: ""
-            if (!t.priv) History.add(this@MainActivity, t.url, null)
+            if (!t.priv && !(isTv && isYoutubeTv(t.url) && t.url.contains("#/watch"))) {
+                History.add(this@MainActivity, t.url, null)
+            }
             if (t === cur) {
+                renderTvChrome()
                 // TV'de odak adres kutusunda kalabiliyor: kullanıcı yazmıyorsa yine de güncelle.
                 if (!urlBar.hasFocus() || urlBar.text.toString() == shownUrl) urlBar.setText(displayUrl(t.url))
                 shownUrl = urlBar.text.toString()
@@ -742,6 +777,34 @@ class MainActivity : Activity() {
         ): GeckoResult<AllowOrDeny>? {
             val u = request.uri
             val scheme = Uri.parse(u).scheme?.lowercase(tr) ?: ""
+            if (isTv && (scheme == "http" || scheme == "https") &&
+                request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW
+            ) {
+                val now = SystemClock.elapsedRealtime()
+                val tvUrl = youtubeTvUrl(u)
+                if (tvUrl != null && now > ytTvBlockedUntil) {
+                    if (request.isRedirect || now - ytTvLast < 2500) {
+                        // YouTube TV arayüzünü vermedi: döngüye girmeden normal siteyi aç.
+                        if (now - ytTvLast < 15_000) {
+                            ytTvBlockedUntil = now + 600_000
+                            session.settings.userAgentOverride = null
+                            session.loadUri(u)
+                            return GeckoResult.fromValue(AllowOrDeny.DENY)
+                        }
+                    } else {
+                        ytTvLast = now
+                        session.settings.userAgentOverride = TV_UA
+                        session.loadUri(tvUrl)
+                        return GeckoResult.fromValue(AllowOrDeny.DENY)
+                    }
+                }
+                val ua = if (isYoutubeTv(u)) TV_UA else null
+                if (!request.isRedirect && session.settings.userAgentOverride != ua) {
+                    session.settings.userAgentOverride = ua
+                    session.loadUri(u)
+                    return GeckoResult.fromValue(AllowOrDeny.DENY)
+                }
+            }
             if (scheme in setOf("http", "https", "about", "data", "blob", "javascript", "moz-extension", "file", "resource")) {
                 if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) {
                     // Yeni pencere yerine aynı sekmede aç (açılır reklam pencereleri zaten engelli).
@@ -810,6 +873,7 @@ class MainActivity : Activity() {
             this@MainActivity.fullScreen = fullScreen
             toolbar.visibility = if (fullScreen) View.GONE else View.VISIBLE
             setFullscreenUi(fullScreen)
+            renderTvChrome()
             if (isTv) return
             if (fullScreen) {
                 // Video boyutu bildirilmezse (bazı siteler) varsayılan: yatay.
@@ -954,11 +1018,12 @@ class MainActivity : Activity() {
         if (::cur.isInitialized) cur.s.setActive(true)
         home.visibility = View.GONE
         browser.visibility = View.VISIBLE
-        if (isTv) {
+        if (isTv && cursorMode) {
             cursor.visibility = View.VISIBLE
             cursor.post { cursor.centerIfUnset() }
-        }
+        } else cursor.visibility = View.GONE
         loadPending()
+        renderTvChrome()
         gecko.requestFocus()
     }
 
@@ -1277,12 +1342,26 @@ class MainActivity : Activity() {
             "Güvenli DNS (" + (if (Gecko.dnsChoice(this) == 0) "kapalı" else Gecko.DNS[Gecko.dnsChoice(this)].first.substringBefore(" (")) + ")" to { dnsDialog() },
         )
         if (!isTv) items.add(1, "TV'de aç" to { castToTv(currentUrl) })
+        else items.add(
+            "Kumanda: " + (if (cursorMode) "imleç (fare) modu" else "düğme modu (ok tuşları)") to { toggleCursorMode() }
+        )
         if (canDownload(currentUrl)) items.add(0, "Bunu indir (MP3 / video)" to { downloadDialog(currentUrl) })
         items.add("Bağlantı testi" to { netTest() })
         items.add("Tanıtım: neler yapabilirim?" to { showIntro() })
         dialog()
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
             .show()
+    }
+
+    private fun toggleCursorMode() {
+        cursorMode = !cursorMode
+        getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("cursorMode", cursorMode).apply()
+        if (browser.visibility == View.VISIBLE) {
+            cursor.visibility = if (cursorMode) View.VISIBLE else View.GONE
+            cursor.post { cursor.centerIfUnset() }
+        }
+        session.reload()
+        toast(if (cursorMode) "İmleç modu açık" else "Düğme modu: ok tuşlarıyla gez, OK ile seç")
     }
 
     private fun tabsDialog() {
@@ -1799,7 +1878,27 @@ class MainActivity : Activity() {
             return super.dispatchKeyEvent(e)
         }
         if (k == KeyEvent.KEYCODE_BACK) {
+            if (isTv && closeIntro == null && browser.visibility == View.VISIBLE) {
+                if (down) {
+                    if (e.repeatCount == 0) {
+                        backWasLong = false
+                        val r = Runnable { backWasLong = true; showHome() }
+                        backLong = r
+                        gecko.postDelayed(r, 700)
+                    }
+                    return true
+                }
+                backLong?.let { gecko.removeCallbacks(it) }
+                backLong = null
+                if (backWasLong) { backWasLong = false; return true }
+                if (e.isCanceled) return true
+                if (isYoutubeTv(currentUrl) && !fullScreen && !toolbar.hasFocus()) {
+                    pageKey(KeyEvent.KEYCODE_ESCAPE)
+                } else onBack()
+                return true
+            }
             if (e.action == KeyEvent.ACTION_UP && !e.isCanceled) {
+                if (backWasLong) { backWasLong = false; return true }
                 val c = closeIntro
                 if (c != null) c() else onBack()
             }
@@ -1828,6 +1927,22 @@ class MainActivity : Activity() {
                     return true
                 }
                 return super.dispatchKeyEvent(e)
+            }
+            // Düğme gezinmesi (varsayılan) ve YouTube TV: tuşlar doğrudan sayfaya gider.
+            val leanback = isYoutubeTv(currentUrl)
+            if (leanback || !cursorMode) {
+                when (k) {
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        sendToPage(e, k)
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+                    KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                        sendToPage(e, KeyEvent.KEYCODE_ENTER)
+                        return true
+                    }
+                }
             }
             // Kumandadaki ileri/geri sar tuşları her zaman videoyu sarar.
             when (k) {
@@ -1879,6 +1994,45 @@ class MainActivity : Activity() {
             }
         }
         return super.dispatchKeyEvent(e)
+    }
+
+    /** Kumanda tuşunu sayfaya (web'e) iletir. */
+    private fun sendToPage(e: KeyEvent, code: Int) {
+        if (!gecko.hasFocus()) gecko.requestFocus()
+        gecko.dispatchKeyEvent(
+            KeyEvent(e.downTime, e.eventTime, e.action, code, e.repeatCount, e.metaState)
+        )
+    }
+
+    private fun pageKey(code: Int) {
+        val t = SystemClock.uptimeMillis()
+        sendToPage(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0), code)
+        sendToPage(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0), code)
+    }
+
+    // ---------------------------------------------------------------- YouTube TV arayüzü
+
+    private fun isYoutubeTv(url: String): Boolean {
+        val u = try { Uri.parse(url) } catch (_: Exception) { return false }
+        val h = u.host?.lowercase() ?: return false
+        return (h == "youtube.com" || h == "www.youtube.com") && (u.path ?: "").startsWith("/tv")
+    }
+
+    /** TV'de normal YouTube adresini, kumandayla kullanılan TV arayüzündeki karşılığına çevirir. */
+    private fun youtubeTvUrl(url: String): String? {
+        val u = try { Uri.parse(url) } catch (_: Exception) { return null }
+        val h = u.host?.lowercase() ?: return null
+        val base = "https://www.youtube.com/tv"
+        if (h == "youtu.be") return u.lastPathSegment?.let { "$base#/watch?v=" + Uri.encode(it) } ?: base
+        if (h != "youtube.com" && h != "www.youtube.com" && h != "m.youtube.com") return null
+        val path = u.path ?: ""
+        if (path.startsWith("/tv")) return null
+        val v = when {
+            path == "/watch" -> u.getQueryParameter("v")
+            path.startsWith("/shorts/") || path.startsWith("/live/") -> u.pathSegments.getOrNull(1)
+            else -> null
+        }
+        return if (v != null) "$base#/watch?v=" + Uri.encode(v) else base
     }
 
     private fun onBack() {

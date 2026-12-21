@@ -340,6 +340,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        Stats.flushNow()
         saveTabs()
         // Instagram arka planda çalmaz.
         tabs.forEach { quiet(it) }

@@ -4,12 +4,16 @@ import android.content.Context
 import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.Executors
 
 data class Visit(val url: String, val title: String, val time: Long)
 
 /** Gezinti geçmişi: en yeni üstte, aynı adres bir kez, en fazla 300 kayıt. */
 object History {
     private const val MAX = 300
+
+    // Geçmiş kaydı sayfa yüklenirken ana iş parçacığını meşgul etmesin diye arka planda yazılır.
+    private val io = Executors.newSingleThreadExecutor()
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("history", Context.MODE_PRIVATE)
 
@@ -36,20 +40,27 @@ object History {
 
     fun add(ctx: Context, url: String, title: String?) {
         if (!worth(url)) return
-        val list = load(ctx)
-        val old = list.firstOrNull { it.url == url }
-        list.removeAll { it.url == url }
-        list.add(0, Visit(url, title?.takeIf { it.isNotBlank() } ?: old?.title ?: "", System.currentTimeMillis()))
-        save(ctx, list)
+        val app = ctx.applicationContext
+        val now = System.currentTimeMillis()
+        io.execute {
+            val list = load(app)
+            val old = list.firstOrNull { it.url == url }
+            list.removeAll { it.url == url }
+            list.add(0, Visit(url, title?.takeIf { it.isNotBlank() } ?: old?.title ?: "", now))
+            save(app, list)
+        }
     }
 
     fun setTitle(ctx: Context, url: String, title: String?) {
         if (!worth(url) || title.isNullOrBlank()) return
-        val list = load(ctx)
-        val i = list.indexOfFirst { it.url == url }
-        if (i < 0) return
-        list[i] = list[i].copy(title = title)
-        save(ctx, list)
+        val app = ctx.applicationContext
+        io.execute {
+            val list = load(app)
+            val i = list.indexOfFirst { it.url == url }
+            if (i < 0) return@execute
+            list[i] = list[i].copy(title = title)
+            save(app, list)
+        }
     }
 
     fun clear(ctx: Context) = prefs(ctx).edit().remove("list").apply()

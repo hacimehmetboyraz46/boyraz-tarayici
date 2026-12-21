@@ -373,8 +373,10 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        val back = stopped
         stopped = false
         session.setActive(true)
+        if (isTv && back) tvWake()
         renderNowPlaying()
         renderUpdate(Updater.cached(this))
         checkUpdate()
@@ -387,9 +389,34 @@ class MainActivity : Activity() {
         saveTabs()
         // Instagram arka planda çalmaz.
         tabs.forEach { quiet(it) }
-        // Video/müzik çalıyorsa sayfayı uyutma: ses arka planda devam etsin (Instagram hariç).
-        if (noBgPlay(cur.url) || (!MediaService.playing && !pagePlaying)) session.setActive(false)
+        // TV'de uygulamadan çıkınca video durur. Telefonda ses arka planda devam eder (Instagram hariç).
+        if (isTv) tvSleep()
+        else if (noBgPlay(cur.url) || (!MediaService.playing && !pagePlaying)) session.setActive(false)
     }
+
+    /**
+     * TV: bütün sayfalar uyutulur; motor videoyu olduğu yerde dondurur
+     * (suspendMediaWhenInactive) ve sayfa uyanınca kaldığı yerden sürdürür.
+     */
+    private fun tvSleep() {
+        tabs.forEach { if (it.s.isOpen) it.s.setActive(false) }
+        MediaService.stop(this)
+        SesOdagi.birak(this, null)
+        keepScreenOn(false)
+    }
+
+    /** TV: uygulamaya dönüldü; çıkarken oynayan video devam eder. */
+    private fun tvWake() {
+        playingSession?.let { if (it !== session && it.isOpen) it.setActive(true) }
+        if (MediaService.playing || pagePlaying) {
+            MediaService.media?.let { SesOdagi.al(this, it) }
+            MediaService.start(this)
+            keepScreenOn(true)
+        }
+    }
+
+    /** TV'de uygulama arkadayken hiçbir sayfa uyandırılmaz (video kendiliğinden çalmasın). */
+    private fun wake(s: GeckoSession) = s.setActive(!(isTv && stopped))
 
     /** Arka planda çalmaması gereken siteler (Instagram). */
     private fun noBgPlay(url: String): Boolean {
@@ -462,7 +489,7 @@ class MainActivity : Activity() {
             GeckoSessionSettings.Builder()
                 .usePrivateMode(priv)
                 .useTrackingProtection(true)
-                .suspendMediaWhenInactive(false)
+                .suspendMediaWhenInactive(isTv)
                 .build()
         )
         s.setNavigationDelegate(nav)
@@ -519,7 +546,7 @@ class MainActivity : Activity() {
         ensureOpen(t)
         try { gecko.releaseSession() } catch (_: Exception) {}
         gecko.setSession(t.s)
-        t.s.setActive(true)
+        wake(t.s)
         urlBar.setText(displayUrl(t.url))
         shownUrl = urlBar.text.toString()
         if (browser.visibility == View.VISIBLE) loadPending()
@@ -636,7 +663,7 @@ class MainActivity : Activity() {
             cur = nt
             ensureOpen(nt)
             gecko.setSession(nt.s)
-            nt.s.setActive(true)
+            wake(nt.s)
             if (nt.url.startsWith("http")) nt.s.loadUri(nt.url)
         } else if (nt.url.startsWith("http")) {
             nt.pending = nt.url
@@ -1099,7 +1126,7 @@ class MainActivity : Activity() {
             meta: MediaSession.Metadata,
         ) {
             MediaService.title = meta.title ?: ""
-            MediaService.refresh(this@MainActivity)
+            if (!(isTv && stopped)) MediaService.refresh(this@MainActivity)
             renderNowPlaying()
         }
 
@@ -1140,7 +1167,7 @@ class MainActivity : Activity() {
 
         override fun onPause(session: GeckoSession, mediaSession: MediaSession) {
             MediaService.playing = false
-            MediaService.refresh(this@MainActivity)
+            if (!(isTv && stopped)) MediaService.refresh(this@MainActivity)
             keepScreenOn(false)
             renderNowPlaying()
         }
@@ -1166,7 +1193,7 @@ class MainActivity : Activity() {
     }
 
     private fun showBrowser() {
-        if (::cur.isInitialized) cur.s.setActive(true)
+        if (::cur.isInitialized) wake(cur.s)
         home.visibility = View.GONE
         browser.visibility = View.VISIBLE
         if (isTv && cursorMode) {
@@ -2008,8 +2035,9 @@ class MainActivity : Activity() {
             Slide(R.drawable.ic_shield, "Reklamsız internet",
                 "Boyraz Tarayıcı, Firefox motoru ve içindeki uBlock Origin ile reklamları, açılır pencereleri " +
                     "ve sizi takip eden kodları sayfa açılmadan engeller. \"Çerezleri kabul et\" pencereleri de çıkmaz."),
-            Slide(R.drawable.ic_play, "Video ve müzik arkada çalsın",
-                "Uygulamadan çıksanız da ekran kapansa da ses devam eder. Bildirimden durdurup başlatabilirsiniz. " +
+            Slide(R.drawable.ic_play, if (isTv) "Video kaldığı yerde bekler" else "Video ve müzik arkada çalsın",
+                (if (isTv) "Uygulamadan çıkınca video durur, dönünce kaldığı yerden devam eder. "
+                else "Uygulamadan çıksanız da ekran kapansa da ses devam eder. Bildirimden durdurup başlatabilirsiniz. ") +
                     "YouTube'daki sponsor kısımları atlanır; videoyu adres çubuğundaki İndir düğmesiyle MP3 ya da video olarak kaydedebilirsiniz."),
             Slide(R.drawable.ic_mic, "Konuşarak arayın",
                 "Mikrofon düğmesine basıp ne açmak istediğinizi söyleyin: \"YouTube\", \"hava durumu\" ya da " +

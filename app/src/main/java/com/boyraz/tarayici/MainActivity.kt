@@ -78,6 +78,8 @@ class MainActivity : Activity() {
 
     private lateinit var tabCount: TextView
     private lateinit var btnDownload: ImageButton
+    private lateinit var recent: LinearLayout
+    private lateinit var recentTitle: View
     private lateinit var privBanner: View
 
     /** Bir sekme: kendi Gecko oturumu ve sayfa durumu. */
@@ -156,6 +158,8 @@ class MainActivity : Activity() {
         updateBanner = findViewById(R.id.updateBanner)
         tabCount = findViewById(R.id.btnTabs)
         btnDownload = findViewById(R.id.btnDownload)
+        recent = findViewById(R.id.recent)
+        recentTitle = findViewById(R.id.recentTitle)
         privBanner = findViewById(R.id.privBanner)
 
         // Telefonda araç çubuğu altta (başparmağa yakın), TV'de üstte.
@@ -474,7 +478,7 @@ class MainActivity : Activity() {
         renderTvChrome()
     }
 
-    /** Gizli sekmedeyken: sekme kutusu dolu renk, ana ekranda uyarı. */
+    /** Gizli sekmedeyken: sekme kutusu dolu renk, ana ekranda uyarı, son girilenler gizli. */
     private fun renderPrivate() {
         if (!::cur.isInitialized) return
         val p = cur.priv
@@ -482,6 +486,7 @@ class MainActivity : Activity() {
         urlBar.hint = if (p) "Gizli sekme · ara veya adres yaz" else "Ara veya adres yaz"
         homeSearch.hint = if (p) "Gizli ara veya adres yaz" else "Ara veya adres yaz"
         privBanner.visibility = if (p) View.VISIBLE else View.GONE
+        if (home.visibility == View.VISIBLE) buildRecent()
     }
 
     private fun newTab(priv: Boolean = false) {
@@ -542,6 +547,7 @@ class MainActivity : Activity() {
         }
         try { if (t.s.isOpen) t.s.close() } catch (_: Exception) {}
         renderTabCount()
+        if (home.visibility == View.VISIBLE) buildRecent()
     }
 
     private fun restartTab(t: Tab) {
@@ -1001,6 +1007,7 @@ class MainActivity : Activity() {
         home.visibility = View.VISIBLE
         renderNowPlaying()
         buildGrid()
+        buildRecent()
         if (isTv) grid.post { grid.getChildAt(0)?.requestFocus() }
     }
 
@@ -1383,6 +1390,40 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /** Ana ekrandaki "Son girdiklerin" şeridi. */
+    private fun buildRecent() {
+        recent.removeAllViews()
+        fun chip(label: String, click: () -> Unit) {
+            recent.addView(TextView(this).apply {
+                text = label
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                maxLines = 1
+                maxWidth = (240 * d).toInt()
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setBackgroundResource(R.drawable.pill)
+                val h = (18 * d).toInt()
+                val v = (11 * d).toInt()
+                setPadding(h, v, h, v)
+                isFocusable = true
+                isClickable = true
+                setOnClickListener { click() }
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (10 * d).toInt() })
+        }
+        // Açık sayfaya yenilemeden geri dön.
+        if (::cur.isInitialized && cur.url.startsWith("http")) {
+            val name = cur.title?.takeIf { it.isNotBlank() } ?: History.host(cur.url)
+            chip("↩  $name") { showBrowser() }
+        }
+        if (tabs.size > 1) chip("▣  ${tabs.size} açık sekme") { tabsDialog() }
+        // Gizli sekmede eski gezintiler gösterilmez.
+        val sites = if (::cur.isInitialized && cur.priv) emptyList() else History.recentSites(this, 8)
+        sites.forEach { v -> chip(History.cleanTitle(v)) { openSite(v.url) } }
+        if (sites.isNotEmpty()) chip("Geçmiş →") { historyDialog() }
+        val show = recent.childCount > 0
+        recentTitle.visibility = if (show) View.VISIBLE else View.GONE
+        (recent.parent as View).visibility = if (show) View.VISIBLE else View.GONE
+    }
+
     // ---------------------------------------------------------------- YouTube indirme
 
     private var pendingJob: YtDl.Job? = null
@@ -1568,7 +1609,7 @@ class MainActivity : Activity() {
                 (if (isTv) "Telefonda bulduğunuz videoyu, telefondaki Boyraz Tarayıcı'dan ya da YouTube'un \"Paylaş\" " +
                     "düğmesinden \"TV'de aç\"ı seçerek bu TV'de açabilirsiniz. "
                 else "Menüden \"TV'de aç\" ile sayfayı evdeki TV'ye gönderin; YouTube'un \"Paylaş\" listesinde de vardır. ") +
-                    "Birden çok sekme açık kalır, geçmişe menüden bakılır, yazı boyutunu menüden büyütebilirsiniz."),
+                    "Birden çok sekme açık kalır, geçmiş ana ekranda durur, yazı boyutunu menüden büyütebilirsiniz."),
         )
         val root = window.decorView as ViewGroup
         val p = (24 * d).toInt()
@@ -1695,6 +1736,7 @@ class MainActivity : Activity() {
                     else -> load(url)
                 }
             }
+            if (home.visibility == View.VISIBLE) buildRecent()
             return
         }
         if (requestCode == REQ_VOICE && resultCode == RESULT_OK) {

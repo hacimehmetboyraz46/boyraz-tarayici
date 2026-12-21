@@ -427,7 +427,7 @@ class MainActivity : Activity() {
         s.setPermissionDelegate(permissions)
         s.setPromptDelegate(Prompts(this))
         s.setMediaSessionDelegate(media)
-        s.open(rt)
+        // s.open() burada çağrılmaz: oturum ancak sekmeye geçilince açılır (hafıza tasarrufu).
         Gecko.whenUblockReady { ext -> s.webExtensionController.setActionDelegate(Gecko.ublock ?: ext, ublockBadge) }
         Gecko.whenBgplayReady { ext ->
             ext.setMessageDelegate(pageMedia, "boyraz")
@@ -454,6 +454,7 @@ class MainActivity : Activity() {
             if (playingSession !== cur.s || noBgPlay(cur.url)) cur.s.setActive(false)
         }
         cur = t
+        ensureOpen(t)
         try { gecko.releaseSession() } catch (_: Exception) {}
         gecko.setSession(t.s)
         t.s.setActive(true)
@@ -490,6 +491,11 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Sekmenin motor oturumunu, gerçekten gösterileceği an açar. */
+    private fun ensureOpen(t: Tab) {
+        if (!t.s.isOpen) try { t.s.open(Gecko.runtime(this)) } catch (_: Exception) {}
+    }
+
     private fun loadPending() {
         val p = cur.pending ?: return
         cur.pending = null
@@ -517,7 +523,7 @@ class MainActivity : Activity() {
             MediaService.stop(this)
             renderNowPlaying()
         }
-        try { t.s.close() } catch (_: Exception) {}
+        try { if (t.s.isOpen) t.s.close() } catch (_: Exception) {}
         renderTabCount()
         if (home.visibility == View.VISIBLE) buildRecent()
     }
@@ -527,13 +533,14 @@ class MainActivity : Activity() {
         if (i < 0) return
         val wasCur = t === cur
         if (wasCur) try { gecko.releaseSession() } catch (_: Exception) {}
-        try { t.s.close() } catch (_: Exception) {}
+        try { if (t.s.isOpen) t.s.close() } catch (_: Exception) {}
         val nt = Tab(newSession(t.priv), t.priv)
         nt.url = t.url
         nt.title = t.title
         tabs[i] = nt
         if (wasCur) {
             cur = nt
+            ensureOpen(nt)
             gecko.setSession(nt.s)
             nt.s.setActive(true)
             if (nt.url.startsWith("http")) nt.s.loadUri(nt.url)

@@ -27,13 +27,12 @@ object Gecko {
     fun runtime(ctx: Context): GeckoRuntime {
         runtime?.let { return it }
         val cb = ContentBlocking.Settings.Builder()
-            // Sıkı mod başka sitelerden gelen video oynatıcılarını da kesebiliyor; reklamları zaten uBlock engelliyor.
-            .antiTracking(
-                ContentBlocking.AntiTracking.DEFAULT or
-                    ContentBlocking.AntiTracking.CRYPTOMINING or
-                    ContentBlocking.AntiTracking.FINGERPRINTING
-            )
+            // Reklam/izleyici engelini uBlock yapıyor. Firefox'un kendi katmanlarını hafif tutuyoruz:
+            // böylece her sayfada fazladan iş ve arka planda liste indirmesi olmuyor (daha hızlı açılış).
+            .antiTracking(ContentBlocking.AntiTracking.DEFAULT)
             .enhancedTrackingProtectionLevel(ContentBlocking.EtpLevel.DEFAULT)
+            // Google'ın "Güvenli Tarama" denetimi her adreste ağ isteği yapıyordu; kapalı (uBlock zaten koruyor).
+            .safeBrowsing(ContentBlocking.SafeBrowsing.NONE)
             .build()
         val settings = GeckoRuntimeSettings.Builder()
             .contentBlocking(cb)

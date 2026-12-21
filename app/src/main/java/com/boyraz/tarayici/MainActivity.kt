@@ -1,6 +1,7 @@
 package com.boyraz.tarayici
 
 import android.Manifest
+import android.content.pm.ActivityInfo
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DownloadManager
@@ -109,6 +110,7 @@ class MainActivity : Activity() {
     private var playingSession: GeckoSession? = null
     private var isTv = false
     private var fullScreen = false
+    private var videoYonuBelli = false
     /** Adres kutusunda en son uygulamanın gösterdiği yazı (kullanıcı değiştirdi mi anlamak için). */
     private var shownUrl = ""
     private val tr = Locale("tr", "TR")
@@ -799,6 +801,18 @@ class MainActivity : Activity() {
             this@MainActivity.fullScreen = fullScreen
             toolbar.visibility = if (fullScreen) View.GONE else View.VISIBLE
             setFullscreenUi(fullScreen)
+            if (isTv) return
+            if (fullScreen) {
+                // Video boyutu bildirilmezse (bazı siteler) varsayılan: yatay.
+                videoYonuBelli = false
+                gecko.postDelayed({
+                    if (this@MainActivity.fullScreen && !videoYonuBelli) {
+                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    }
+                }, 350)
+            } else {
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
         }
 
         override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
@@ -846,6 +860,7 @@ class MainActivity : Activity() {
         }
 
         override fun onDeactivated(session: GeckoSession, mediaSession: MediaSession) {
+            SesOdagi.birak(this@MainActivity, mediaSession)
             if (MediaService.media === mediaSession) {
                 MediaService.media = null
                 MediaService.playing = false
@@ -868,6 +883,7 @@ class MainActivity : Activity() {
         override fun onPlay(session: GeckoSession, mediaSession: MediaSession) {
             playingSession = session
             MediaService.media = mediaSession
+            SesOdagi.al(this@MainActivity, mediaSession)
             // Instagram: bildirim/arka plan oynatıcısı yok; ana ekrandaysak hemen durdur.
             val t = tabOf(session)
             if (t != null && noBgPlay(t.url)) {
@@ -880,6 +896,23 @@ class MainActivity : Activity() {
             MediaService.start(this@MainActivity)
             keepScreenOn(true)
             renderNowPlaying()
+        }
+
+        override fun onFullscreen(
+            session: GeckoSession,
+            mediaSession: MediaSession,
+            enabled: Boolean,
+            meta: MediaSession.ElementMetadata?,
+        ) {
+            if (isTv || session !== cur.s) return
+            if (enabled) {
+                videoYonuBelli = true
+                val dikey = meta != null && meta.height > meta.width
+                requestedOrientation = if (dikey) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
         }
 
         override fun onPause(session: GeckoSession, mediaSession: MediaSession) {

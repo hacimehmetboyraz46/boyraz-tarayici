@@ -38,6 +38,34 @@
   document.addEventListener("ended", onStop, true);
   window.addEventListener("pagehide", () => send("pause"), true);
 
+  // Kaldığı yerden devam: oynayan videonun saniyesini uygulamaya bildir; açılışta istenirse oraya sar.
+  // 60 sn'den kısa videolar (reklam, kısa klip) hesaba katılmaz.
+  const longVideo = (v) => v && v.tagName === "VIDEO" && isFinite(v.duration) && v.duration > 60;
+  function sendNative(m) {
+    try { return browser.runtime.sendNativeMessage("boyraz", m).catch(() => 0); }
+    catch (e) { return Promise.resolve(0); }
+  }
+  let lastPos = 0;
+  document.addEventListener("timeupdate", (e) => {
+    const v = e.target;
+    if (!longVideo(v) || v.paused || Date.now() - lastPos < 5000) return;
+    lastPos = Date.now();
+    sendNative({ t: "pos", cur: v.currentTime, dur: v.duration });
+  }, true);
+  document.addEventListener("pause", (e) => {
+    const v = e.target;
+    if (longVideo(v)) sendNative({ t: "pos", cur: v.currentTime, dur: v.duration });
+  }, true);
+  function askResume(e) {
+    const v = e.target;
+    if (!longVideo(v)) return;
+    sendNative({ t: "resume", dur: v.duration }).then((at) => {
+      if (at > 0 && Math.abs(v.currentTime - at) > 5) v.currentTime = at;
+    });
+  }
+  document.addEventListener("loadedmetadata", askResume, true);
+  document.addEventListener("playing", askResume, true);
+
   // 3) TV kumandası: sayfadaki videoyu ileri/geri sar, durdur/oynat.
   function pickVideo() {
     let best = null, bestA = 0;

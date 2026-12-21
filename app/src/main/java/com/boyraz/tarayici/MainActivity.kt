@@ -92,6 +92,14 @@ class MainActivity : Activity() {
         var badge = 0
         var pending: String? = null
         var igPort: WebExtension.Port? = null
+        // Kaldığı yerden devam: sayfa geçmişi/kaydırma durumu ve videonun saniyesi.
+        var state: GeckoSession.SessionState? = null
+        var savedState: String? = null
+        var vidCur = 0.0
+        var vidDur = 0.0
+        var resumeAt = 0.0
+        var resumeDur = 0.0
+        var resumeUntil = 0L
     }
 
     private val tabs = mutableListOf<Tab>()
@@ -171,12 +179,14 @@ class MainActivity : Activity() {
             findViewById<View>(R.id.btnMic).visibility = View.GONE
         }
 
-        restoreTabs()
+        val resume = restoreTabs()
         setupToolbar()
         setupHome()
         MediaService.onStopRequested = { runOnUiThread { renderNowPlaying() } }
 
-        if (!handleIntent(intent)) showHome()
+        if (!handleIntent(intent)) {
+            if (resume) showBrowser() else showHome()
+        }
         if (!getSharedPreferences("app", MODE_PRIVATE).getBoolean("introSeen", false)) showIntro()
 
         // TV: telefondan gönderilen adresleri dinle.
@@ -519,9 +529,20 @@ class MainActivity : Activity() {
     }
 
     private fun loadPending() {
-        val p = cur.pending ?: return
-        cur.pending = null
-        session.loadUri(p)
+        val t = cur
+        val p = t.pending ?: return
+        t.pending = null
+        val state = t.state
+        t.state = null
+        if (t.resumeAt > 0) t.resumeUntil = SystemClock.elapsedRealtime() + 90_000
+        val go = {
+            if (state == null) t.s.loadUri(p)
+            else {
+                if (isTv) t.s.settings.userAgentOverride = if (isYoutubeTv(p)) TV_UA else null
+                t.s.restoreState(state)
+            }
+        }
+        if (needsSwitch(p)) applyExemption(p) { go() } else go()
     }
 
     private fun closeTab(t: Tab) {
@@ -571,29 +592,73 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Açık sekmeleri kaydeder; uygulama yeniden açılınca geri gelirler. */
+    /** Açık sekmeleri, ekranı ve video saniyesini kaydeder; uygulama kaldığı yerden açılır. */
     private fun saveTabs() {
+        savePending = false
+        home.removeCallbacks(saveRun)
         val a = org.json.JSONArray()
         // Gizli sekmeler hiçbir yere kaydedilmez.
         val keep = tabs.filter { !it.priv }
-        keep.forEach { a.put(it.pending ?: it.url) }
-        getSharedPreferences("app", MODE_PRIVATE).edit()
+        keep.forEach {
+            val o = JSONObject()
+                .put("u", it.pending ?: it.url)
+                .put("t", it.title ?: "")
+                .put("c", it.vidCur)
+                .put("d", it.vidDur)
+            val state = it.savedState
+            if (state != null && state.length < 150_000) o.put("s", state)
+            a.put(o)
+        }
+        val inBrowser = browser.visibility == View.VISIBLE && !cur.priv && cur.url.startsWith("http")
+        getSharedPreferences("oturum", MODE_PRIVATE).edit()
             .putString("tabs", a.toString())
             .putInt("tabCur", keep.indexOf(cur).coerceAtLeast(0))
+            .putBoolean("browser", inBrowser)
             .apply()
     }
 
-    private fun restoreTabs() {
-        val p = getSharedPreferences("app", MODE_PRIVATE)
-        val urls = try {
+    private var savePending = false
+    private val saveRun = Runnable { saveTabs() }
+
+    /** Sık gelen değişiklikleri (video saniyesi, kaydırma) en geç 10 sn içinde bir kez yazar. */
+    private fun scheduleSave() {
+        if (savePending) return
+        savePending = true
+        home.postDelayed(saveRun, 10_000)
+    }
+
+    /** Sekmeleri geri getirir; uygulama en son bir sayfadayken kapatıldıysa true döner. */
+    private fun restoreTabs(): Boolean {
+        var p = getSharedPreferences("oturum", MODE_PRIVATE)
+        // Eski sürümün yalnızca adres tutan kaydı.
+        if (!p.contains("tabs")) p = getSharedPreferences("app", MODE_PRIVATE)
+        try {
             val a = org.json.JSONArray(p.getString("tabs", "[]"))
-            List(a.length()) { a.optString(it) }
-        } catch (e: Exception) {
-            emptyList()
-        }
-        urls.take(20).forEach { addTab(it) }
+            for (i in 0 until min(a.length(), 20)) {
+                val o = a.optJSONObject(i)
+                if (o == null) {
+                    addTab(a.optString(i))
+                    continue
+                }
+                val t = addTab(o.optString("u"))
+                t.title = o.optString("t").ifEmpty { null }
+                t.vidCur = o.optDouble("c", 0.0)
+                t.vidDur = o.optDouble("d", 0.0)
+                val state = o.optString("s")
+                if (state.isNotEmpty() && t.pending != null) {
+                    t.savedState = state
+                    t.state = GeckoSession.SessionState.fromString(state)
+                }
+                // Videonun ortasında kalındıysa birkaç saniye geriden devam et.
+                if (t.vidCur > 10 && t.vidCur < t.vidDur - 15) {
+                    t.resumeAt = t.vidCur - 3
+                    t.resumeDur = t.vidDur
+                }
+            }
+        } catch (_: Exception) {}
         if (tabs.isEmpty()) addTab(null)
         switchTo(tabs[p.getInt("tabCur", 0).coerceIn(0, tabs.size - 1)])
+        return p.getBoolean("browser", false) && cur.url.startsWith("http")
     }
 
     private fun renderTabCount() {
@@ -645,6 +710,21 @@ class MainActivity : Activity() {
                     findViewById<View>(R.id.btnHome).requestFocus()
                 }
                 "vidres" -> onVideoResult(o)
+                "pos" -> tabOf(sender.session)?.let {
+                    // Açılışta henüz sarılmadıysa baştaki saniyeler kaydı ezmesin.
+                    if (it.resumeAt > 0 && SystemClock.elapsedRealtime() < it.resumeUntil) return null
+                    it.vidCur = o.optDouble("cur", 0.0)
+                    it.vidDur = o.optDouble("dur", 0.0)
+                    scheduleSave()
+                }
+                "resume" -> {
+                    val t = tabOf(sender.session) ?: return null
+                    val match = t.resumeAt > 0 && SystemClock.elapsedRealtime() < t.resumeUntil &&
+                        kotlin.math.abs(o.optDouble("dur") - t.resumeDur) < 3
+                    val at = if (match) t.resumeAt else 0.0
+                    if (match) t.resumeAt = 0.0
+                    return GeckoResult.fromValue<Any>(at)
+                }
                 "play" -> if (!pagePlaying) {
                     pagePlaying = true
                     sender.session?.let { playingSession = it }
@@ -751,7 +831,12 @@ class MainActivity : Activity() {
             hasUserGesture: Boolean,
         ) {
             val t = tabOf(session) ?: return
+            if (t.url != (url ?: "")) {
+                t.vidCur = 0.0
+                t.vidDur = 0.0
+            }
             t.url = url ?: ""
+            scheduleSave()
             if (!t.priv && !(isTv && isYoutubeTv(t.url) && t.url.contains("#/watch"))) {
                 History.add(this@MainActivity, t.url, null)
             }
@@ -856,6 +941,12 @@ class MainActivity : Activity() {
 
         override fun onPageStop(session: GeckoSession, success: Boolean) {
             if (session === cur.s) progress.visibility = View.GONE
+        }
+
+        override fun onSessionStateChange(session: GeckoSession, sessionState: GeckoSession.SessionState) {
+            val t = tabOf(session) ?: return
+            t.savedState = sessionState.toString()
+            scheduleSave()
         }
     }
 
@@ -1008,6 +1099,7 @@ class MainActivity : Activity() {
         renderNowPlaying()
         buildGrid()
         buildRecent()
+        scheduleSave()
         if (isTv) grid.post { grid.getChildAt(0)?.requestFocus() }
     }
 
@@ -1021,6 +1113,7 @@ class MainActivity : Activity() {
         } else cursor.visibility = View.GONE
         loadPending()
         renderTvChrome()
+        scheduleSave()
         gecko.requestFocus()
     }
 
@@ -1046,6 +1139,8 @@ class MainActivity : Activity() {
     private fun load(url: String) {
         hideKeyboard()
         cur.pending = null
+        cur.state = null
+        cur.resumeAt = 0.0
         cur.url = url
         showBrowser()
         urlBar.setText(displayUrl(url))

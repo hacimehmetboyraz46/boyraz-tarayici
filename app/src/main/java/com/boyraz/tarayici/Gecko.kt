@@ -116,7 +116,8 @@ object Gecko {
             val e = list?.firstOrNull { it.id == UBO_ID }
             if (e != null) {
                 ready(e)
-                c.update(e).accept({ up -> if (up != null) ready(up) }, { })
+                // Güncelleme denetimi günde bir: her açılışta yapınca açılış yavaşlıyordu.
+                if (updateDue(rt)) c.update(e).accept({ up -> if (up != null) ready(up) }, { })
             } else {
                 install(c, 0)
             }
@@ -135,13 +136,25 @@ object Gecko {
 
     private fun extPrefs() = appCtx.getSharedPreferences("ext", Context.MODE_PRIVATE)
 
+    private var extrasDue = false
+
+    /** Eklenti güncellemesi en fazla günde bir kez denetlenir. */
+    private fun updateDue(@Suppress("UNUSED_PARAMETER") rt: GeckoRuntime): Boolean {
+        val p = extPrefs()
+        val now = System.currentTimeMillis()
+        val due = now - p.getLong("lastUpdate", 0L) > 24 * 3600 * 1000L
+        if (due) p.edit().putLong("lastUpdate", now).apply()
+        extrasDue = due
+        return due
+    }
+
     private fun setupExtras(c: WebExtensionController, list: List<WebExtension>) {
         EXTRAS.forEach { slug ->
             val id = extPrefs().getString(slug, null)
             val e = list.firstOrNull { it.id == id }
             if (e != null) {
                 allowPrivate(e) { }
-                c.update(e).accept({ }, { })
+                if (extrasDue) c.update(e).accept({ }, { })
             } else {
                 installExtra(c, slug, 0)
             }

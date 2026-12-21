@@ -36,6 +36,9 @@ class CursorView(ctx: Context, attrs: AttributeSet?) : View(ctx, attrs) {
         invalidate()
     }
 
+    /** İmleç ekranda görünmüyor mu (hiç kullanılmadı ya da kayboldu)? */
+    fun faded(): Boolean = cx < 0 || visibility != VISIBLE || alpha < 0.5f
+
     fun centerIfUnset() {
         if (cx < 0 && width > 0) place(width / 2f, height / 2f)
     }

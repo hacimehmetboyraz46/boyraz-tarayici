@@ -579,6 +579,7 @@ class MainActivity : Activity() {
     private val igPortDelegate = object : WebExtension.PortDelegate {
         override fun onPortMessage(message: Any, port: WebExtension.Port) {
             val o = message as? JSONObject ?: return
+            if (o.optString("t") == "vidres") { onVideoResult(o); return }
             if (o.optString("t") != "igres") return
             val cb = igWaiting ?: return
             igWaiting = null
@@ -1820,6 +1821,30 @@ class MainActivity : Activity() {
                 }
                 return super.dispatchKeyEvent(e)
             }
+            // Kumandadaki ileri/geri sar tuşları her zaman videoyu sarar.
+            when (k) {
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD,
+                KeyEvent.KEYCODE_MEDIA_NEXT -> { if (down) seekVideo(10); return true }
+                KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD,
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { if (down) seekVideo(-10); return true }
+            }
+            // Video oynarken imleç gizliyse: sol/sağ = geri/ileri sar, OK = durdur/oynat,
+            // yukarı/aşağı = imleci geri getir (YouTube TV uygulamasındaki gibi).
+            if ((fullScreen || pagePlaying || MediaService.playing) && cursor.faded()) {
+                when (k) {
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        if (down && e.repeatCount % 4 == 0) {
+                            seekVideo(if (k == KeyEvent.KEYCODE_DPAD_RIGHT) 10 else -10)
+                        }
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+                    KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                        if (e.action == KeyEvent.ACTION_UP) toggleVideo()
+                        return true
+                    }
+                }
+            }
             when (k) {
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -1879,7 +1904,8 @@ class MainActivity : Activity() {
     private fun moveCursor(k: Int, repeat: Int) {
         cursor.visibility = View.VISIBLE
         cursor.centerIfUnset()
-        val step = (7f + min(repeat, 25) * 1.6f) * d
+        // Hızlı başlar, basılı tutunca daha da hızlanır.
+        val step = (12f + min(repeat, 20) * 3.5f) * d
         val r = geckoRect()
         var x = cursor.cx
         var y = cursor.cy
@@ -1904,6 +1930,103 @@ class MainActivity : Activity() {
             }
         }
         cursor.place(x, y)
+        hoverAtCursor()
+    }
+
+    /** İmlecin altındaki şeye fareyle gelinmiş gibi: menüler açılır, video düğmeleri görünür. */
+    private fun hoverAtCursor() {
+        val r = geckoRect()
+        val x = cursor.cx
+        val y = cursor.cy
+        if (!r.contains(x.toInt(), y.toInt())) return
+        val ev = mouseEvent(MotionEvent.ACTION_HOVER_MOVE, x - r.left, y - r.top, 0, SystemClock.uptimeMillis())
+        try { session.panZoomController.onMotionEvent(ev) } catch (_: Exception) {}
+        ev.recycle()
+    }
+
+    private fun mouseEvent(action: Int, x: Float, y: Float, buttons: Int, downTime: Long): MotionEvent {
+        val pp = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE }
+        val pc = MotionEvent.PointerCoords().apply { this.x = x; this.y = y; pressure = 1f; size = 1f }
+        return MotionEvent.obtain(
+            downTime, SystemClock.uptimeMillis(), action, 1, arrayOf(pp), arrayOf(pc),
+            0, buttons, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0,
+        )
+    }
+
+    // ---------------------------------------------------------------- video kumandası
+
+    private var osd: TextView? = null
+    private val osdHide = Runnable { osd?.animate()?.alpha(0f)?.setDuration(300)?.start() }
+
+    /** Ekranın ortasında kısa bilgi: "⏩ 1:25 / 10:04". */
+    private fun showOsd(text: String) {
+        val v = osd ?: TextView(this).also { tv ->
+            tv.setTextColor(0xFFFFFFFF.toInt())
+            tv.textSize = 22f
+            tv.setPadding((22 * d).toInt(), (12 * d).toInt(), (22 * d).toInt(), (12 * d).toInt())
+            tv.background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 18 * d
+                setColor(0xCC0B1026.toInt())
+            }
+            (cursor.parent as ViewGroup).addView(
+                tv,
+                android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.Gravity.CENTER,
+                ),
+            )
+            osd = tv
+        }
+        v.text = text
+        v.animate().cancel()
+        v.alpha = 1f
+        v.removeCallbacks(osdHide)
+        v.postDelayed(osdHide, 1200)
+    }
+
+    private fun clock(sec: Double): String {
+        if (sec.isNaN() || sec.isInfinite() || sec < 0) return "--:--"
+        val t = sec.toLong()
+        val h = t / 3600
+        val m = (t % 3600) / 60
+        val s = t % 60
+        return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+    }
+
+    private fun seekVideo(sec: Int) {
+        val p = cur.igPort
+        if (p != null) {
+            try {
+                p.postMessage(JSONObject().put("t", "vid").put("a", "seek").put("s", sec))
+                return
+            } catch (_: Exception) {}
+        }
+        val m = MediaService.media ?: return
+        try { if (sec > 0) m.seekForward() else m.seekBackward() } catch (_: Exception) {}
+        showOsd(if (sec > 0) "⏩ +$sec sn" else "⏪ ${-sec} sn")
+    }
+
+    private fun toggleVideo() {
+        val p = cur.igPort
+        if (p != null) {
+            try {
+                p.postMessage(JSONObject().put("t", "vid").put("a", "toggle"))
+                return
+            } catch (_: Exception) {}
+        }
+        val m = MediaService.media ?: return
+        try { if (MediaService.playing) m.pause() else m.play() } catch (_: Exception) {}
+    }
+
+    private fun onVideoResult(o: JSONObject) {
+        if (!o.optBoolean("ok")) { showOsd("Video bulunamadı"); return }
+        val pos = clock(o.optDouble("cur")) + " / " + clock(o.optDouble("dur"))
+        showOsd(
+            when (o.optString("a")) {
+                "toggle" -> (if (o.optBoolean("paused")) "⏸ " else "▶ ") + pos
+                else -> (if (o.optInt("s") > 0) "⏩ " else "⏪ ") + pos
+            }
+        )
     }
 
     private fun scrollBy(dx: Float, dy: Float) {
@@ -1954,17 +2077,16 @@ class MainActivity : Activity() {
     /** Kumandanın OK tuşunu parmakla dokunuşa çevirir. */
     private fun tap(x: Float, y: Float) {
         gecko.requestFocus()
+        val pzc = session.panZoomController
         val t = SystemClock.uptimeMillis()
-        val downEv = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0)
-        downEv.source = InputDevice.SOURCE_TOUCHSCREEN
-        gecko.onTouchEvent(downEv)
+        val downEv = mouseEvent(MotionEvent.ACTION_DOWN, x, y, MotionEvent.BUTTON_PRIMARY, t)
+        try { pzc.onTouchEvent(downEv) } catch (_: Exception) {}
         downEv.recycle()
         gecko.postDelayed({
-            val upEv = MotionEvent.obtain(t, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y, 0)
-            upEv.source = InputDevice.SOURCE_TOUCHSCREEN
-            gecko.onTouchEvent(upEv)
+            val upEv = mouseEvent(MotionEvent.ACTION_UP, x, y, 0, t)
+            try { pzc.onTouchEvent(upEv) } catch (_: Exception) {}
             upEv.recycle()
-        }, 60)
+        }, 40)
     }
 
     // ---------------------------------------------------------------- yardımcılar

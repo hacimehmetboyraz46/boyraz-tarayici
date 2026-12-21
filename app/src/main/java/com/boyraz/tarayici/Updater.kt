@@ -62,7 +62,10 @@ object Updater {
             val o = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
             val tag = o.optString("tag_name")
             val code = tag.filter { it.isDigit() }.toLongOrNull() ?: return null
-            val want = if (isTv(ctx)) "BoyrazTarayici-TV.apk" else "BoyrazTarayici-Telefon.apk"
+            // 64 bit işlemcili cihaza (yeni TV'ler dahil) 64 bit sürüm: belirgin şekilde daha hızlı.
+            // TV/telefon farkı uygulama açılınca otomatik anlaşılır, dosya adı önemli değil.
+            val is64 = android.os.Build.SUPPORTED_64_BIT_ABIS.contains("arm64-v8a")
+            val want = if (is64) "BoyrazTarayici-Telefon.apk" else "BoyrazTarayici-TV.apk"
             val assets = o.optJSONArray("assets") ?: return null
             var url = ""
             for (i in 0 until assets.length()) {

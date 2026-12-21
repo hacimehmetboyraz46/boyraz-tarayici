@@ -317,6 +317,7 @@
   }, { passive: true, capture: true });
 
   port.onMessage.addListener(async (msg) => {
+    if (msg && msg.t === "vid") { vidCmd(msg, port); return; }
     // Uygulama arka plana geçince / ana ekrana dönünce: her şeyi durdur.
     if (msg && msg.t === "pause") {
       for (const m of document.querySelectorAll("video,audio")) { try { m.pause(); } catch (e) {} }
@@ -332,4 +333,34 @@
     }
     try { port.postMessage(res); } catch (e) {}
   });
+
+  // 3) TV kumandası: sayfadaki videoyu ileri/geri sar, durdur/oynat.
+  function pickVideo() {
+    let best = null, bestA = 0;
+    for (const v of document.querySelectorAll("video")) {
+      const r = v.getBoundingClientRect();
+      const a = Math.max(0, r.width) * Math.max(0, r.height);
+      const score = a * (v.paused ? 1 : 4);
+      if (score > bestA) { bestA = score; best = v; }
+    }
+    return best;
+  }
+  function vidCmd(msg, port) {
+    const v = pickVideo();
+    if (!v) { try { port.postMessage({ t: "vidres", ok: false }); } catch (e) {} return; }
+    try {
+      if (msg.a === "seek") {
+        const d = isFinite(v.duration) ? v.duration : Infinity;
+        v.currentTime = Math.max(0, Math.min(d - 0.5, v.currentTime + (msg.s || 0)));
+      } else if (msg.a === "toggle") {
+        if (v.paused) v.play(); else v.pause();
+      }
+    } catch (e) {}
+    setTimeout(() => {
+      try {
+        port.postMessage({ t: "vidres", ok: true, a: msg.a, s: msg.s || 0,
+          cur: v.currentTime, dur: isFinite(v.duration) ? v.duration : -1, paused: v.paused });
+      } catch (e) {}
+    }, 120);
+  }
 })();

@@ -430,7 +430,7 @@ class MainActivity : Activity() {
     /** Sekme Instagram'daysa içindeki video/sesi durdurur. */
     private fun quiet(t: Tab) {
         if (!noBgPlay(t.url)) return
-        t.m.post(JSONObject().put("t", if (isTv) "uyu" else "pause"))
+        t.m.post(JSONObject().put("t", if (t.m is WebMotor) "uyu" else "pause"))
         if (playingTab === t) try { MediaService.media?.pause() } catch (_: Exception) {}
     }
 
@@ -486,8 +486,11 @@ class MainActivity : Activity() {
 
     private fun tabOf(s: GeckoSession?): Tab? = tabs.firstOrNull { it.s === s }
 
+    /** Cihazın kendi motoru (Android System WebView) kapatılmış TV'lerde uygulama Firefox ile açılır. */
+    private val webVar by lazy { android.webkit.WebView.getCurrentWebViewPackage() != null }
+
     private fun newMotor(priv: Boolean): Motor =
-        if (isTv) WebMotor(this, priv, webOlay).also { it.open() } else GeckoMotor(newSession(priv), geckoView) { Gecko.runtime(this) }
+        if (isTv && webVar) WebMotor(this, priv, webOlay).also { it.open() } else GeckoMotor(newSession(priv), geckoView) { Gecko.runtime(this) }
 
     private fun newSession(priv: Boolean = false): GeckoSession {
         Gecko.runtime(this)
@@ -587,7 +590,7 @@ class MainActivity : Activity() {
         switchTo(tabs.last())
         showHome()
         if (priv) toast(
-            if (isTv && !WebMotor.gizliDestek) "Gizli sekme: geçmişe yazılmaz, ama bu TV'de site girişleri silinmez"
+            if (isTv && webVar && !WebMotor.gizliDestek) "Gizli sekme: geçmişe yazılmaz, ama bu TV'de site girişleri silinmez"
             else "Gizli sekme açıldı"
         )
     }

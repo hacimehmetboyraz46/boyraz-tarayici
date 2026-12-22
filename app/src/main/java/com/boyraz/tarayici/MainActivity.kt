@@ -157,7 +157,9 @@ class MainActivity : Activity() {
         Stats.init(this)
         val ui = getSystemService(UI_MODE_SERVICE) as UiModeManager
         isTv = ui.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
-            packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+            packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) || intent.getBooleanExtra("tv", false)
+        Gecko.testExt = intent.getStringExtra("ext") ?: "all"
+        Gecko.log("onCreate tv=$isTv")
         setContentView(R.layout.activity_main)
         cursorMode = getSharedPreferences("app", MODE_PRIVATE).getBoolean("cursorMode", false)
 
@@ -202,7 +204,6 @@ class MainActivity : Activity() {
         if (!handleIntent(intent)) {
             if (resume) showBrowser() else showHome()
         }
-        if (!getSharedPreferences("app", MODE_PRIVATE).getBoolean("introSeen", false)) showIntro()
 
         // TV: telefondan gönderilen adresleri dinle.
         if (isTv) Cast.startServer(this) { url -> openFromPhone(url) }
@@ -947,6 +948,7 @@ class MainActivity : Activity() {
             request: GeckoSession.NavigationDelegate.LoadRequest,
         ): GeckoResult<AllowOrDeny>? {
             val u = request.uri
+            Gecko.log("loadRequest $u redirect=${request.isRedirect} needsSwitch=${needsSwitch(u)}")
             val scheme = Uri.parse(u).scheme?.lowercase(tr) ?: ""
             if (isTv && (scheme == "http" || scheme == "https") &&
                 request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW
@@ -1012,6 +1014,7 @@ class MainActivity : Activity() {
 
     private val progressDelegate = object : GeckoSession.ProgressDelegate {
         override fun onPageStart(session: GeckoSession, url: String) {
+            Gecko.log("pageStart $url")
             val t = tabOf(session) ?: return
             t.pageBlocked = 0
             t.badge = 0
@@ -1022,12 +1025,14 @@ class MainActivity : Activity() {
         }
 
         override fun onProgressChange(session: GeckoSession, progress: Int) {
+            Gecko.log("progress $progress")
             if (session !== cur.s) return
             this@MainActivity.progress.progress = progress
             if (progress >= 100) this@MainActivity.progress.visibility = View.GONE
         }
 
         override fun onPageStop(session: GeckoSession, success: Boolean) {
+            Gecko.log("pageStop ok=$success")
             if (session === cur.s) progress.visibility = View.GONE
         }
 
@@ -1080,10 +1085,12 @@ class MainActivity : Activity() {
         }
 
         override fun onCrash(session: GeckoSession) {
+            Gecko.log("CONTENT CRASH")
             tabOf(session)?.let { restartTab(it) }
         }
 
         override fun onKill(session: GeckoSession) {
+            Gecko.log("CONTENT KILL")
             tabOf(session)?.let { restartTab(it) }
         }
     }

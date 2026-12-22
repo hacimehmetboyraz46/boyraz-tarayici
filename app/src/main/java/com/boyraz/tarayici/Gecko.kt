@@ -24,8 +24,12 @@ object Gecko {
     private val main = Handler(Looper.getMainLooper())
     private var installing = false
 
+    var testExt = "all"
+    fun log(s: String) = android.util.Log.i("BOYRAZ", s)
+
     fun runtime(ctx: Context): GeckoRuntime {
         runtime?.let { return it }
+        log("runtime create ext=$testExt")
         val cb = ContentBlocking.Settings.Builder()
             // Reklam/izleyici engelini uBlock yapıyor. Firefox'un kendi katmanlarını hafif tutuyoruz:
             // böylece her sayfada fazladan iş ve arka planda liste indirmesi olmuyor (daha hızlı açılış).
@@ -37,15 +41,15 @@ object Gecko {
         val settings = GeckoRuntimeSettings.Builder()
             .contentBlocking(cb)
             .locales(arrayOf("tr-TR", "tr", "en-US"))
-            .consoleOutput(false)
+            .consoleOutput(true)
             .fontSizeFactor(fontFactor(ctx))
             .build()
         appCtx = ctx.applicationContext
         applyDns(settings, dnsChoice(ctx))
         val rt = GeckoRuntime.create(ctx.applicationContext, settings)
         runtime = rt
-        setupUblock(rt)
-        rt.webExtensionController
+        if (testExt != "none") setupUblock(rt)
+        if (testExt != "none") rt.webExtensionController
             .ensureBuiltIn("resource://android/assets/bgplay/", "bgplay@boyraz.tarayici")
             .accept({ e -> if (e != null) bgReady(e) }, { })
         return rt
@@ -69,6 +73,7 @@ object Gecko {
     }
 
     private fun bgReady(e0: WebExtension) = allowPrivate(e0) { e ->
+        log("bgplay ready")
         bgplay = e
         val l = bgWaiting.toList()
         bgWaiting.clear()
@@ -87,6 +92,7 @@ object Gecko {
     }
 
     private fun ready(e0: WebExtension) = allowPrivate(e0) { e ->
+        log("ublock ready " + e.metaData.version)
         ublock = e
         val l = waiting.toList()
         waiting.clear()
@@ -148,6 +154,7 @@ object Gecko {
     }
 
     private fun setupExtras(c: WebExtensionController, list: List<WebExtension>) {
+        if (testExt != "all") return
         EXTRAS.forEach { slug ->
             val id = extPrefs().getString(slug, null)
             val e = list.firstOrNull { it.id == id }
@@ -163,6 +170,7 @@ object Gecko {
     private fun installExtra(c: WebExtensionController, slug: String, attempt: Int) {
         if (attempt > 6) return
         c.install("https://addons.mozilla.org/firefox/downloads/latest/$slug/latest.xpi").accept({ e ->
+            log("extra installed $slug")
             if (e != null) {
                 extPrefs().edit().putString(slug, e.id).apply()
                 allowPrivate(e) { }
@@ -217,10 +225,13 @@ object Gecko {
     private fun install(c: WebExtensionController, attempt: Int) {
         if (installing) return
         installing = true
+        log("ubo install start")
         c.install(UBO_XPI).accept({ e ->
+            log("ubo install done")
             installing = false
             if (e != null) ready(e)
         }, {
+            log("ubo install FAIL $it")
             installing = false
             val wait = (5_000L * (attempt + 1)).coerceAtMost(60_000L)
             main.postDelayed({ install(c, attempt + 1) }, wait)

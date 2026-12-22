@@ -16,7 +16,7 @@ android {
         versionCode = runNumber
         versionName = "1.$runNumber"
         externalNativeBuild {
-            cmake { abiFilters("arm64-v8a", "armeabi-v7a") }
+            cmake { abiFilters("x86_64", "armeabi-v7a") }
         }
     }
 
@@ -50,16 +50,14 @@ android {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("boyraz")
         }
-        debug {
-            signingConfig = signingConfigs.getByName("boyraz")
-        }
+        debug { }
     }
 
     splits {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a")
+            include("x86_64", "armeabi-v7a")
             isUniversalApk = false
         }
     }

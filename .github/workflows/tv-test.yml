@@ -22,10 +22,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { ext: all, cpu: 0 }
           - { ext: all, cpu: 60 }
-          - { ext: ubo, cpu: 60 }
           - { ext: none, cpu: 60 }
+          - { ext: webview, cpu: 60 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

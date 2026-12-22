@@ -16,7 +16,7 @@ android {
         versionCode = runNumber
         versionName = "1.$runNumber"
         externalNativeBuild {
-            cmake { abiFilters("x86_64", "armeabi-v7a") }
+            cmake { abiFilters("x86_64") }
         }
     }
 
@@ -57,7 +57,7 @@ android {
         abi {
             isEnable = true
             reset()
-            include("x86_64", "armeabi-v7a")
+            include("x86_64")
             isUniversalApk = false
         }
     }

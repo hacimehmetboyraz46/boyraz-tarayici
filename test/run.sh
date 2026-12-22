@@ -53,16 +53,16 @@ video)
   key 20 23; sleep 2; shot 12a-klavye; adb shell input text merhaba; key 66; step 12-yazi 3
   adb shell input keyevent 3; sleep 1; adb shell am start -n $PKG/.MainActivity --ez tv true; key 4 4 4 4; step 13-ana-sayfa 2 ;;
 youtube)
-  visit 1-youtube https://m.youtube.com 60 10
-  key 23; step 2-secenekler 3; key 20 20 23; step 3-misafir 10 60
-  key 20; step 3b-gezinme 3; key 23; step 3c-acilan 15 60
-  visit 4-dogrudan 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' 3 14 60
-  key 22 23; step 5-misafir 14 60
-  step 6-video 10 60
-  key 22 22; step 7-ileri 2
-  key 3; step 8-cikis 5; adb logcat -c; adb shell am start -n $PKG/.MainActivity --ez tv true; step 9-donus 5
+  # Hesap seçme ekranının düzeni değişken: aşağı + 3 sağ her düzende "misafir"e gider.
+  visit 1-dogrudan 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' 60 12 40
+  key 20 20 20 22 22 22; step 2-secim 1; key 23; step 3-sonra 14 60
+  visit 4-tekrar 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' 3 12 40
+  key 20 22 22 22; step 5-secim2 1; key 23; step 6-video 16 60
+  key 22 22; step 7-ileri 1; key 23; step 7b-tamam 6 60
+  key 3; step 8-cikis 5; adb logcat -c; adb shell am start -n $PKG/.MainActivity --ez tv true; step 9-donus 6 60
   key 3; sleep 2; adb shell am force-stop $PKG; sleep 2
-  adb shell am start -n $PKG/.MainActivity --ez tv true; step 10-kapat-ac 16 60 ;;
+  adb shell am start -n $PKG/.MainActivity --ez tv true; step 10-kapat-ac 16 60
+  key 20 22 22 22 23; step 11-kapat-ac-misafir 16 60 ;;
 telefon|eski)
   oldu(){ adb logcat -b all -d -v time | grep -E 'Fatal signal|F DEBUG|Watchdog|FATAL|surfaceflinger.*(died|crash)|lowmemorykiller.*[Kk]ill' | cut -c1-220 | head -${1:-25}; }
   visit 1-google https://www.google.com 60 8

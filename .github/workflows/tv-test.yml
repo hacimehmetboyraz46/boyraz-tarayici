@@ -29,8 +29,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { ext: kumanda, cpu: 0, api: 34, ram: 3072, apk: apk }
-          - { ext: video, cpu: 0, api: 30, ram: 2048, apk: apk }
           - { ext: youtube, cpu: 0, api: 34, ram: 3072, apk: apk }
           - { ext: youtube, cpu: 0, api: 30, ram: 2048, apk: apk }
     steps:

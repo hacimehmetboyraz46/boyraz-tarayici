@@ -18,6 +18,7 @@ jobs:
   tv:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
@@ -25,6 +26,7 @@ jobs:
           - { ext: all, cpu: 60 }
           - { ext: none, cpu: 60 }
           - { ext: webview, cpu: 60 }
+          - { ext: webview, cpu: 0 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

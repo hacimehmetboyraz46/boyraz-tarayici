@@ -11,7 +11,7 @@ import android.webkit.WebViewClient
 /** Karşılaştırma: aynı adresler sistemin kendi motoruyla. */
 class WvTest : Activity() {
     private lateinit var w: WebView
-    private fun log(s: String) = Log.i("BOYRAZ", s)
+    private fun log(s: String) { Log.i("BOYRAZ", s) }
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         log("onCreate webview")

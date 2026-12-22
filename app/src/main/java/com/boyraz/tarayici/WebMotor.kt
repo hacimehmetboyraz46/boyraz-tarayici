@@ -246,6 +246,9 @@ class WebMotor(private val act: Activity, private val priv: Boolean, private val
         return v
     }
 
+    /** Ana ekran dururken motoru hazırlar; ilk site motorun kurulmasını beklemesin. */
+    fun hazirla() { try { web() } catch (_: Exception) {} }
+
     /** Sitelerin arka plan işçilerinden (service worker) çıkan istekler de süzülür. */
     private fun serviceWorkers() {
         if (worker) return

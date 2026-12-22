@@ -833,7 +833,8 @@ class MainActivity : Activity() {
                 ) return
                 it.vidCur = o.optDouble("cur", 0.0)
                 it.vidDur = o.optDouble("dur", 0.0)
-                scheduleSave()
+                // Uygulamadan çıkarken duran videonun tam saniyesi hemen yazılır.
+                if (isTv && stopped) saveTabs() else scheduleSave()
             }
             "play" -> if (!pagePlaying) {
                 pagePlaying = true

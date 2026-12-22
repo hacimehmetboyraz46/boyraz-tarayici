@@ -2291,7 +2291,9 @@ class MainActivity : Activity() {
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val k = e.keyCode
         val down = e.action == KeyEvent.ACTION_DOWN
-        if (updateWall != null) {
+        updateWall?.let { wall ->
+            // Odak arkadaki sayfada kaldıysa tuşlar oraya gitmesin, pencerenin düğmelerine gelsin.
+            if (down && k != KeyEvent.KEYCODE_BACK && wall.findFocus() == null && wall.requestFocus()) return true
             // Geri tuşu "Sonra" gibi: pencereyi kapatır.
             if (k == KeyEvent.KEYCODE_BACK) {
                 if (e.action == KeyEvent.ACTION_UP) {

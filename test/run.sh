@@ -1,7 +1,7 @@
 #!/bin/bash
 which convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null 2>&1
 # $1=senaryo (hiz|kumanda|youtube|telefon)  $2=apk  $3=işlemci kotası (yüzde, 0=sınırsız)
-SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; [ $SEN = telefon ] && TV=false
+SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski) TV=false;; esac
 adb wait-for-device; adb shell cat /proc/meminfo | head -3
 adb install -r -g "$APK" || exit 1
 adb logcat -G 16M; adb logcat -c
@@ -19,6 +19,7 @@ go(){ adb logcat -c; adb shell am start -W -n $PKG/.MainActivity -a android.inte
 wait_page(){ for i in $(seq 1 $(( $1 * 2 ))); do sleep 0.5; adb logcat -d -s BOYRAZ:I | tr -d '\r' | sed -n '/\(basladi\|pageStart\) http/,$p' | grep -q 'pageStop ok=true' && break; done; }
 visit(){ echo "=== $1 $2 cpu=$CPU"; T0=$(date +%s%N); go "$2"; wait_page $3; echo "süre: $(( ($(date +%s%N) - T0)/100000000 )) x0.1 sn"; sleep ${4:-4}; shot $1; logs ${5:-40}; adb shell cat /proc/meminfo | grep MemAvail; }
 step(){ echo "=== $1"; sleep ${2:-3}; shot $1; logs ${3:-30}; adb logcat -c; }
+node "$(dirname "$0")/sunucu.js" & SP=http://10.0.2.2:8000
 case $SEN in
 hiz)
   visit 1-ilk-google https://www.google.com 120
@@ -26,40 +27,50 @@ hiz)
   adb shell am force-stop $PKG; sleep 3
   visit 3-yeniden-google https://www.google.com 120
   visit 4-youtube https://m.youtube.com 120 8
-  visit 5-haber https://www.hurriyet.com.tr 120 8 90
-  adb shell dumpsys meminfo 2>/dev/null | grep -iE "boyraz|webview" | head -8 ;;
+  visit 5-haber https://www.hurriyet.com.tr 120 8 90 ;;
 kumanda)
-  visit 1-vikipedi https://tr.wikipedia.org/wiki/Elektrik 60
-  key 20 20 20 22; step 2-asagi 1
-  key 23; step 3-tikla 6
-  key 4; step 4-geri 4
-  visit 5-reklam-testi https://adblock-tester.com 60 15 120
-  visit 6-reklam-testi2 https://d3ward.github.io/toolz/adblock.html 60 15 150
-  visit 7-video https://www.w3schools.com/html/html5_video.asp 60 6 80
-  key 20 20 20 20 20 20; step 8-video-secim 1
-  key 3; step 9-ana-ekran-tusu 4
-  adb shell am force-stop $PKG; sleep 2; adb logcat -c
-  adb shell am start -W -n $PKG/.MainActivity --ez tv true | grep TotalTime; step 10-kaldigi-yer 8
-  key 82; step 11-menu 2; key 4
-  adb shell input keyevent --longpress 4; step 12-ana-sayfa 2 ;;
-youtube)
-  visit 1-youtube https://m.youtube.com 60 12
-  key 20 22; step 2-gezinme 2
-  key 23; step 3-video 25 60
-  key 23; step 4-duraklat 2
-  visit 5-dogrudan 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' 60 25 60
-  key 22 22; step 6-ileri 2
-  key 3; step 7-cikis 6; adb shell dumpsys audio | grep -E 'state:(started|paused)' | tail -3
-  adb logcat -c; adb shell am start -n $PKG/.MainActivity --ez tv true; step 8-donus 6
-  adb shell dumpsys audio | grep -E 'state:(started|paused)' | tail -3
+  visit 1-reklam-testi https://adblock-tester.com 60 12 10
+  key 93 93; step 2-reklam-testi-2 1 5; key 93 93; step 3-reklam-testi-3 1 5; key 93 93; step 4-reklam-testi-4 1 5
+  visit 5-vikipedi https://tr.wikipedia.org/wiki/Elektrik 60 2 10
+  key 20 20 20 22 23; step 6-tikla 5
+  key 4; step 7-geri 3
+  key 82; step 8-menu 2; key 4
+  key 19 19 19 19 19 19; step 9-arac-cubugu 1
   key 3; sleep 2; adb shell am force-stop $PKG; sleep 2
-  adb shell am start -n $PKG/.MainActivity --ez tv true; step 9-kapat-ac 25 60 ;;
-telefon)
-  visit 1-google https://www.google.com 120
-  visit 2-vikipedi https://tr.wikipedia.org/wiki/Elektrik 100
-  key 4; step 3-geri 4
-  visit 4-youtube https://m.youtube.com 100 8
-  key 3; step 5-ana-ekran 2
+  adb shell am start -W -n $PKG/.MainActivity --ez tv true | grep TotalTime; step 10-kaldigi-yer 8 ;;
+video)
+  visit 1-sayfa $SP/index.html 40 4
+  key 20 20; step 2-secim 1; key 19 23; step 3-tam-ekran 5
+  key 22 22; step 4-ileri 2
+  key 4; step 5-tam-ekran-cikis 2
+  key 3; step 6-ana-ekranda 8; adb shell dumpsys audio | grep -E 'state:(started|paused)' | tail -2
+  adb shell am start -n $PKG/.MainActivity --ez tv true; step 7-donus 3
+  key 3; sleep 2; adb shell am force-stop $PKG; sleep 2
+  adb shell am start -n $PKG/.MainActivity --ez tv true; step 8-kapat-ac 7
+  visit 9-yeniden $SP/index.html 40 3 5
+  key 20 20 23; step 10-yeni-pencere 3
+  key 4; sleep 2; key 20 20 20 23; step 11-reklam-penceresi 3
+  key 20 23; sleep 2; shot 12a-klavye; adb shell input text merhaba; key 66; step 12-yazi 3
+  adb shell input keyevent 3; sleep 1; adb shell am start -n $PKG/.MainActivity --ez tv true; key 4 4 4 4; step 13-ana-sayfa 2 ;;
+youtube)
+  visit 1-youtube https://m.youtube.com 60 10
+  key 23; step 2-secenekler 3; key 23; step 3-secenekler2 4
+  visit 4-dogrudan 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' 3 14 60
+  key 20 20 23; step 5-misafir 14 60
+  step 6-video 10 60
+  key 22 22; step 7-ileri 2
+  key 3; step 8-cikis 5; adb logcat -c; adb shell am start -n $PKG/.MainActivity --ez tv true; step 9-donus 5
+  key 3; sleep 2; adb shell am force-stop $PKG; sleep 2
+  adb shell am start -n $PKG/.MainActivity --ez tv true; step 10-kapat-ac 16 60 ;;
+telefon|eski)
+  oldu(){ adb logcat -b all -d -v time | grep -E 'Fatal signal|F DEBUG|Watchdog|FATAL|surfaceflinger.*(died|crash)|lowmemorykiller.*[Kk]ill' | cut -c1-220 | head -${1:-25}; }
+  visit 1-google https://www.google.com 60 8
+  visit 2-vikipedi https://tr.wikipedia.org/wiki/Elektrik 60 6
+  adb shell input tap 400 300; step 3-dokunma 5
+  key 4; step 4-geri 4
+  visit 5-video $SP/index.html 40 4; key 3; step 6-ana-ekran 3
   adb shell am force-stop $PKG; sleep 2
-  adb shell am start -W -n $PKG/.MainActivity | grep TotalTime; step 6-kaldigi-yer 12 ;;
+  adb shell am start -W -n $PKG/.MainActivity | grep TotalTime; step 7-kaldigi-yer 10
+  oldu 5
+  visit 8-youtube https://m.youtube.com 60 10; oldu 40 ;;
 esac

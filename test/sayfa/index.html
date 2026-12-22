@@ -1,0 +1,16 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>Deneme sayfası</title>
+<style>body{font:22px sans-serif;margin:16px;background:#fff}button,a,input{display:block;margin:14px 0;padding:10px;font-size:20px;width:320px}#k{position:absolute;right:16px;top:16px}video{width:420px}</style>
+<button id=tam>Tam ekran oynat</button>
+<a id=yeni href="/ikinci.html" target=_blank>Yeni pencere bağlantısı</a>
+<button id=ac>Reklam penceresi (doubleclick)</button>
+<input id=yazi placeholder="Buraya yaz">
+<div id=durum>-</div>
+<div id=k><video id=v src="video.mp4" controls></video></div>
+<script>
+const v=document.querySelector("#v"),d=document.querySelector("#durum");
+tam.onclick=()=>{v.requestFullscreen();v.play()};
+ac.onclick=()=>window.open("https://ad.doubleclick.net/ddm/clk/1");
+yazi.onkeydown=e=>{if(e.key=="Enter"){location.href="/ikinci.html?yazi="+encodeURIComponent(yazi.value)}};
+setInterval(()=>{d.textContent="saniye "+v.currentTime.toFixed(1)+(v.paused?" DURDU":" OYNUYOR")},300);
+setTimeout(()=>window.open("/reklam-kendiliginden.html"),1500);
+</script>

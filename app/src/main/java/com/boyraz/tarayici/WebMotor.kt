@@ -6,6 +6,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.Handler
+import android.os.LocaleList
 import android.os.Looper
 import android.os.Message
 import android.util.Base64
@@ -123,6 +124,9 @@ class WebMotor(private val act: Activity, private val priv: Boolean, private val
             }.start()
         }
 
+        /** Siteler, TV'nin menü dili ne olursa olsun Türkçe açılır; motor dili buradan okur. */
+        fun turkce() = LocaleList.setDefault(LocaleList.forLanguageTags("tr-TR,en-US"))
+
         val gizliDestek: Boolean
             get() = try { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) } catch (_: Throwable) { false }
 
@@ -196,6 +200,7 @@ class WebMotor(private val act: Activity, private val priv: Boolean, private val
     @SuppressLint("SetJavaScriptEnabled")
     private fun web(): WebView {
         w?.let { return it }
+        turkce()
         val v = WebView(act)
         w = v
         if (priv && gizliDestek) try {

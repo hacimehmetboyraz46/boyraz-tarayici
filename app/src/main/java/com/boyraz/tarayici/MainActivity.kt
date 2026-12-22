@@ -209,7 +209,10 @@ class MainActivity : Activity() {
             if (resume) showBrowser() else showHome()
         }
         // TV: reklam kuralları arka planda hazırlansın, ilk sayfa beklemesin.
-        if (isTv) WebMotor.warmUp(this)
+        if (isTv) {
+            WebMotor.warmUp(this)
+            home.postDelayed({ if (!stopped && !closed) (cur.m as? WebMotor)?.hazirla() }, 1500)
+        }
 
         // TV: telefondan gönderilen adresleri dinle.
         if (isTv) Cast.startServer(this) { url -> openFromPhone(url) }

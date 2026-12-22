@@ -1,4 +1,5 @@
 #!/bin/bash
+which convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null 2>&1
 # $1=senaryo (hiz|kumanda|youtube|telefon)  $2=apk  $3=işlemci kotası (yüzde, 0=sınırsız)
 SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; [ $SEN = telefon ] && TV=false
 adb wait-for-device; adb shell cat /proc/meminfo | head -3

@@ -22,17 +22,18 @@ jobs:
         with: { name: apk, path: app/build/outputs/apk/debug/*.apk, retention-days: 3 }
   tv:
     needs: build
+    name: "tv ${{ matrix.ext }} ${{ matrix.cpu }} ${{ matrix.api }}"
     runs-on: ubuntu-latest
     timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { ext: hiz, cpu: 60 }
-          - { ext: hiz, cpu: 0 }
-          - { ext: kumanda, cpu: 0 }
-          - { ext: youtube, cpu: 0 }
-          - { ext: telefon, cpu: 0 }
+          - { ext: hiz, cpu: 0, api: 30, ram: 1536 }
+          - { ext: kumanda, cpu: 0, api: 34, ram: 3072 }
+          - { ext: youtube, cpu: 0, api: 30, ram: 2048 }
+          - { ext: youtube, cpu: 0, api: 34, ram: 3072 }
+          - { ext: telefon, cpu: 0, api: 34, ram: 4096 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -42,14 +43,14 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           cores: 4
-          ram-size: 1536M
+          ram-size: ${{ matrix.ram }}M
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -skin 1280x720
           script: bash test/run.sh ${{ matrix.ext }} "$(ls apk/*x86_64*.apk)" ${{ matrix.cpu }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "sonuc-${{ matrix.ext }}-${{ matrix.cpu }}", path: out, retention-days: 3 }
+        with: { name: "sonuc-${{ matrix.ext }}-${{ matrix.cpu }}-${{ matrix.api }}", path: out, retention-days: 3 }

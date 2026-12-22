@@ -443,7 +443,7 @@ class MainActivity : Activity() {
         if (isFinishing) {
             closeAll()
             MediaService.stop(this)
-        }
+        } else if (isTv) closeAll() // ekran yeniden kurulurken eski sayfalar arkada kalmasın
         super.onDestroy()
     }
 
@@ -713,8 +713,7 @@ class MainActivity : Activity() {
 
     /** Sık gelen değişiklikleri (video saniyesi, kaydırma) en geç 10 sn içinde bir kez yazar. */
     private fun scheduleSave() {
-        // Arkadayken (video durdurulmuşken) yazılan kayıt, çıkarken yazılanı bozmasın.
-        if (savePending || isTv && stopped) return
+        if (savePending) return
         savePending = true
         home.postDelayed(saveRun, 10_000)
     }
@@ -1534,6 +1533,8 @@ class MainActivity : Activity() {
         }
         box.addView(icon, if (isTv) LinearLayout.LayoutParams(-1, px(100)) else LinearLayout.LayoutParams(px(64), px(64)))
         box.addView(name, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(if (isTv) 16 else 8) })
+        // Sistemin gri seçim gölgesi kapalı; seçili kutunun kendi çerçevesi var.
+        box.defaultFocusHighlightEnabled = false
         if (isTv) box.setOnFocusChangeListener { v, has ->
             // Kumandayla üstüne gelinen kart büyür, mavi-beyaz çerçeve alır.
             v.animate().scaleX(if (has) 1.08f else 1f).scaleY(if (has) 1.08f else 1f).setDuration(120).start()

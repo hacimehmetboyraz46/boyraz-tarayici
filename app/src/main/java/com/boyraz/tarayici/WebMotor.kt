@@ -586,8 +586,7 @@ class WebMotor(private val act: Activity, private val priv: Boolean, private val
             v.setBackgroundColor(0xFF000000.toInt())
             b.addView(v, ViewGroup.LayoutParams(-1, -1))
             w?.visibility = View.INVISIBLE
-            v.isFocusable = true
-            v.isFocusableInTouchMode = true
+            // Odak dış kutuya değil içindeki oynatıcıya: kumandanın sarma ve durdurma tuşları oraya gider.
             v.requestFocus()
             ev.tamEkran(this@WebMotor, true)
         }

@@ -19,7 +19,7 @@ go(){ adb logcat -c; adb shell am start -W -n $PKG/.MainActivity -a android.inte
 wait_page(){ for i in $(seq 1 $(( $1 * 2 ))); do sleep 0.5; adb logcat -d -s BOYRAZ:I | tr -d '\r' | sed -n '/\(basladi\|pageStart\) http/,$p' | grep -q 'pageStop ok=true' && break; done; }
 visit(){ echo "=== $1 $2 cpu=$CPU"; T0=$(date +%s%N); go "$2"; wait_page $3; echo "süre: $(( ($(date +%s%N) - T0)/100000000 )) x0.1 sn"; sleep ${4:-4}; shot $1; logs ${5:-40}; adb shell cat /proc/meminfo | grep MemAvail; }
 step(){ echo "=== $1"; sleep ${2:-3}; shot $1; logs ${3:-30}; adb logcat -c; }
-node "$(dirname "$0")/sunucu.js" & SP=http://10.0.2.2:8000
+node "$(dirname "$0")/sunucu.js" >/dev/null 2>&1 & trap "kill $!" EXIT; SP=http://10.0.2.2:8000
 case $SEN in
 hiz)
   visit 1-ilk-google https://www.google.com 120
@@ -54,9 +54,10 @@ video)
   adb shell input keyevent 3; sleep 1; adb shell am start -n $PKG/.MainActivity --ez tv true; key 4 4 4 4; step 13-ana-sayfa 2 ;;
 youtube)
   visit 1-youtube https://m.youtube.com 60 10
-  key 23; step 2-secenekler 3; key 23; step 3-secenekler2 4
+  key 23; step 2-secenekler 3; key 20 20 23; step 3-misafir 10 60
+  key 20; step 3b-gezinme 3; key 23; step 3c-acilan 15 60
   visit 4-dogrudan 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' 3 14 60
-  key 20 20 23; step 5-misafir 14 60
+  key 22 23; step 5-misafir 14 60
   step 6-video 10 60
   key 22 22; step 7-ileri 2
   key 3; step 8-cikis 5; adb logcat -c; adb shell am start -n $PKG/.MainActivity --ez tv true; step 9-donus 5

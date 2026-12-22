@@ -3,3 +3,5 @@ build/
 local.properties
 *.iml
 .idea/
+# Derlenirken güncel listelerden üretilir (araclar/kurallar.mjs)
+app/src/main/assets/engel/engel.bin

@@ -2,7 +2,8 @@
 
 Tek amacı reklamları engellemek olan tarayıcı. Philips Android/Google TV'de kumandayla ve telefonda dokunarak çalışır.
 
-- Motor: Firefox (GeckoView) + içine gömülü **uBlock Origin** (ilk açılışta Mozilla eklenti mağazasından kendiliğinden kurulur), ayrıca Firefox'un sıkı izleyici koruması.
+- Motor: telefonda Firefox (GeckoView) + içine gömülü **uBlock Origin** (ilk açılışta Mozilla eklenti mağazasından kendiliğinden kurulur) ve Firefox'un sıkı izleyici koruması.
+- TV'de cihazın kendi motoru (WebView): Firefox TV işlemcisine ağır geliyordu. Reklamları uygulamanın kendi süzgeci (`Engel.kt`) engeller; kuralları her derlemede [uBO Lite](https://github.com/uBlockOrigin/uBOL-home) (GPL-3.0) listelerinden `araclar/kurallar.mjs` üretir.
 - Engellenen reklam sayacı (bugün / toplam, türlere göre).
 - Arka planda video: uygulamadan çıkınca ya da ekran kapanınca ses devam eder; bildirimden duraklat/oynat.
 - Sesli arama: mikrofon düğmesi (TV'de ekrandaki mikrofon düğmesi).

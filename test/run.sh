@@ -4,7 +4,7 @@ which convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null 2
 SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski) TV=false;; esac
 adb wait-for-device; adb shell cat /proc/meminfo | head -3
 adb install -r -g "$APK" || exit 1
-adb logcat -G 16M; adb logcat -c
+adb shell settings put secure immersive_mode_confirmations confirmed; adb logcat -G 16M; adb logcat -c
 if [ "$CPU" != 0 ]; then
   P=$(pgrep -f qemu-system | head -1)
   sudo mkdir -p /sys/fs/cgroup/tv && echo "$((CPU*1000)) 100000" | sudo tee /sys/fs/cgroup/tv/cpu.max && echo $P | sudo tee /sys/fs/cgroup/tv/cgroup.procs

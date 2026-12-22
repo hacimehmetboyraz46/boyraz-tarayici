@@ -392,6 +392,11 @@ class MainActivity : Activity() {
         checkUpdate()
     }
 
+    override fun onConfigurationChanged(c: android.content.res.Configuration) {
+        if (isTv) WebMotor.turkce() // sistem ayarı değişince dil seçimi sıfırlanıyor
+        super.onConfigurationChanged(c)
+    }
+
     override fun onStop() {
         super.onStop()
         stopped = true

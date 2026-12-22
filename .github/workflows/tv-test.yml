@@ -12,6 +12,11 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
+      - run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/uBlockOrigin/uBOL-home /tmp/ubol
+          git -C /tmp/ubol sparse-checkout set chromium
+          curl -fsSL --retry 5 -o /tmp/psl.dat https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/thirdparties/publicsuffix.org/list/effective_tld_names.dat
+          PSL=/tmp/psl.dat node araclar/kurallar.mjs /tmp/ubol/chromium app/src/main/assets/engel
       - run: chmod +x gradlew && ./gradlew --no-daemon assembleDebug && ls -la app/build/outputs/apk/debug
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: app/build/outputs/apk/debug/*.apk, retention-days: 3 }
@@ -23,10 +28,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { ext: all, cpu: 60 }
-          - { ext: none, cpu: 60 }
-          - { ext: webview, cpu: 60 }
-          - { ext: webview, cpu: 0 }
+          - { ext: hiz, cpu: 60 }
+          - { ext: hiz, cpu: 0 }
+          - { ext: kumanda, cpu: 0 }
+          - { ext: youtube, cpu: 0 }
+          - { ext: telefon, cpu: 0 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

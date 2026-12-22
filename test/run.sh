@@ -63,6 +63,18 @@ youtube)
   key 3; sleep 2; adb shell am force-stop $PKG; sleep 2
   adb shell am start -n $PKG/.MainActivity --ez tv true; step 10-kapat-ac 16 60
   key 20 22 22 22 23; step 11-kapat-ac-misafir 16 60 ;;
+kiyas)
+  # Aynı video başka tarayıcılarda: düz Chrome ve uygulamanın eski sürümü (v46).
+  echo "chrome --disable-fre --no-default-browser-check --no-first-run" > /tmp/cc; adb push /tmp/cc /data/local/tmp/chrome-command-line; adb shell am set-debug-app --persistent com.android.chrome
+  adb shell am start -W -p com.android.chrome -a android.intent.action.VIEW -d 'https://www.youtube.com/watch?v=aqz-KE-bpKQ'; step 1-chrome 20 5; step 2-chrome 12 5
+  adb shell am force-stop com.android.chrome
+  go 'https://www.youtube.com/watch?v=aqz-KE-bpKQ'; step 3-v46 30 20
+  key 20 20 20 22 22 22; step 4-v46-secim 1 5; key 23; step 5-v46-misafir 20 20 ;;
+motorsuz)
+  for p in com.google.android.webview com.android.webview com.android.chrome; do adb shell pm disable-user --user 0 $p; done; adb shell dumpsys webviewupdate | head -4
+  visit 1-google https://www.google.com 60 8
+  key 3; sleep 2; adb shell am force-stop $PKG; sleep 2
+  adb shell am start -W -n $PKG/.MainActivity --ez tv true | grep TotalTime; step 2-yeniden 10 40 ;;
 telefon|eski)
   oldu(){ adb logcat -b all -d -v time | grep -E 'Fatal signal|F DEBUG|Watchdog|FATAL|surfaceflinger.*(died|crash)|lowmemorykiller.*[Kk]ill' | cut -c1-220 | head -${1:-25}; }
   visit 1-google https://www.google.com 60 8

@@ -55,7 +55,6 @@ import org.mozilla.geckoview.GeckoSession.PermissionDelegate
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.MediaSession
-import org.mozilla.geckoview.ScreenLength
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 import org.mozilla.geckoview.WebResponse
@@ -73,7 +72,11 @@ class MainActivity : Activity() {
     private lateinit var home: View
     private lateinit var browser: LinearLayout
     private lateinit var toolbar: LinearLayout
-    private lateinit var gecko: GeckoView
+    private lateinit var webFrame: ViewGroup
+    /** Telefonda bütün sekmelerin paylaştığı Firefox görünümü. */
+    private val geckoView by lazy { GeckoView(this) }
+    /** Açık sekmenin sayfa görünümü (telefonda Firefox, TV'de cihazın kendi motoru). */
+    private val page: View get() = cur.m.view
     private lateinit var progress: ProgressBar
     private lateinit var urlBar: EditText
     private lateinit var shield: ImageButton
@@ -90,8 +93,10 @@ class MainActivity : Activity() {
     private lateinit var recentTitle: View
     private lateinit var privBanner: View
 
-    /** Bir sekme: kendi Gecko oturumu ve sayfa durumu. */
-    private class Tab(val s: GeckoSession, val priv: Boolean = false) {
+    /** Bir sekme: kendi sayfa motoru ve sayfa durumu. */
+    private class Tab(val m: Motor, val priv: Boolean = false) {
+        /** Telefondaki Firefox oturumu; TV'de yok. */
+        val s: GeckoSession? get() = (m as? GeckoMotor)?.s
         var url = ""
         var title: String? = null
         var canGoBack = false
@@ -99,9 +104,8 @@ class MainActivity : Activity() {
         var pageBlocked = 0
         var badge = 0
         var pending: String? = null
-        var igPort: WebExtension.Port? = null
         // Kaldığı yerden devam: sayfa geçmişi/kaydırma durumu ve videonun saniyesi.
-        var state: GeckoSession.SessionState? = null
+        var state: String? = null
         var savedState: String? = null
         var vidCur = 0.0
         var vidDur = 0.0
@@ -113,7 +117,7 @@ class MainActivity : Activity() {
 
     private val tabs = mutableListOf<Tab>()
     private lateinit var cur: Tab
-    private val session: GeckoSession get() = cur.s
+    private val motor: Motor get() = cur.m
     private var canGoBack: Boolean
         get() = cur.canGoBack
         set(v) { cur.canGoBack = v }
@@ -127,7 +131,7 @@ class MainActivity : Activity() {
     private var pageBlocked: Int
         get() = cur.pageBlocked
         set(v) { cur.pageBlocked = v }
-    private var playingSession: GeckoSession? = null
+    private var playingTab: Tab? = null
     private var isTv = false
     private var fullScreen = false
     /** TV'de eski imleç (fare) modu; varsayılan kapalı: ok tuşları düğmeden düğmeye gider. */
@@ -173,7 +177,7 @@ class MainActivity : Activity() {
             val p = (8 * d).toInt()
             toolbar.setPadding(p * 2, p, p * 2, p)
         }
-        gecko = findViewById(R.id.gecko)
+        webFrame = findViewById(R.id.webFrame)
         progress = findViewById(R.id.progress)
         urlBar = findViewById(R.id.urlBar)
         shield = findViewById(R.id.shield)
@@ -204,6 +208,8 @@ class MainActivity : Activity() {
         if (!handleIntent(intent)) {
             if (resume) showBrowser() else showHome()
         }
+        // TV: reklam kuralları arka planda hazırlansın, ilk sayfa beklemesin.
+        if (isTv) WebMotor.warmUp(this)
 
         // TV: telefondan gönderilen adresleri dinle.
         if (isTv) Cast.startServer(this) { url -> openFromPhone(url) }
@@ -376,7 +382,7 @@ class MainActivity : Activity() {
         super.onStart()
         val back = stopped
         stopped = false
-        session.setActive(true)
+        motor.setActive(true)
         if (isTv && back) tvWake()
         renderNowPlaying()
         renderUpdate(Updater.cached(this))
@@ -392,32 +398,26 @@ class MainActivity : Activity() {
         tabs.forEach { quiet(it) }
         // TV'de uygulamadan çıkınca video durur. Telefonda ses arka planda devam eder (Instagram hariç).
         if (isTv) tvSleep()
-        else if (noBgPlay(cur.url) || (!MediaService.playing && !pagePlaying)) session.setActive(false)
+        else if (noBgPlay(cur.url) || (!MediaService.playing && !pagePlaying)) motor.setActive(false)
     }
 
     /**
-     * TV: bütün sayfalar uyutulur; motor videoyu olduğu yerde dondurur
-     * (suspendMediaWhenInactive) ve sayfa uyanınca kaldığı yerden sürdürür.
+     * TV: bütün sayfalar uyutulur; oynayan video olduğu yerde durur
+     * ve sayfa uyanınca kaldığı yerden sürer.
      */
     private fun tvSleep() {
-        tabs.forEach { if (it.s.isOpen) it.s.setActive(false) }
-        MediaService.stop(this)
-        SesOdagi.birak(this, null)
+        tabs.forEach { if (it.m.isOpen) it.m.setActive(false) }
         keepScreenOn(false)
     }
 
     /** TV: uygulamaya dönüldü; çıkarken oynayan video devam eder. */
     private fun tvWake() {
-        playingSession?.let { if (it !== session && it.isOpen) it.setActive(true) }
-        if (MediaService.playing || pagePlaying) {
-            MediaService.media?.let { SesOdagi.al(this, it) }
-            MediaService.start(this)
-            keepScreenOn(true)
-        }
+        playingTab?.let { if (it !== cur && it.m.isOpen) it.m.setActive(true) }
+        if (pagePlaying) keepScreenOn(true)
     }
 
     /** TV'de uygulama arkadayken hiçbir sayfa uyandırılmaz (video kendiliğinden çalmasın). */
-    private fun wake(s: GeckoSession) = s.setActive(!(isTv && stopped))
+    private fun wake(t: Tab) = t.m.setActive(!(isTv && stopped))
 
     /** Arka planda çalmaması gereken siteler (Instagram). */
     private fun noBgPlay(url: String): Boolean {
@@ -428,8 +428,8 @@ class MainActivity : Activity() {
     /** Sekme Instagram'daysa içindeki video/sesi durdurur. */
     private fun quiet(t: Tab) {
         if (!noBgPlay(t.url)) return
-        try { t.igPort?.postMessage(JSONObject().put("t", "pause")) } catch (_: Exception) {}
-        if (playingSession === t.s) try { MediaService.media?.pause() } catch (_: Exception) {}
+        t.m.post(JSONObject().put("t", if (isTv) "uyu" else "pause"))
+        if (playingTab === t) try { MediaService.media?.pause() } catch (_: Exception) {}
     }
 
     override fun onDestroy() {
@@ -453,11 +453,11 @@ class MainActivity : Activity() {
         saveTabs()
         closed = true
         pagePlaying = false
-        playingSession = null
+        playingTab = null
         MediaService.media = null
         MediaService.playing = false
-        try { gecko.releaseSession() } catch (_: Exception) {}
-        tabs.forEach { try { if (it.s.isOpen) it.s.close() } catch (_: Exception) {} }
+        try { cur.m.hide(webFrame) } catch (_: Exception) {}
+        tabs.forEach { try { if (it.m.isOpen) it.m.close() } catch (_: Exception) {} }
     }
 
     private fun handleIntent(i: Intent?): Boolean {
@@ -484,13 +484,15 @@ class MainActivity : Activity() {
 
     private fun tabOf(s: GeckoSession?): Tab? = tabs.firstOrNull { it.s === s }
 
+    private fun newMotor(priv: Boolean): Motor =
+        if (isTv) WebMotor(this, priv, webOlay).also { it.open() } else GeckoMotor(newSession(priv), geckoView) { Gecko.runtime(this) }
+
     private fun newSession(priv: Boolean = false): GeckoSession {
-        val rt = Gecko.runtime(this)
+        Gecko.runtime(this)
         val s = GeckoSession(
             GeckoSessionSettings.Builder()
                 .usePrivateMode(priv)
                 .useTrackingProtection(true)
-                .suspendMediaWhenInactive(isTv)
                 .build()
         )
         s.setNavigationDelegate(nav)
@@ -527,7 +529,7 @@ class MainActivity : Activity() {
     }
 
     private fun addTab(url: String?, priv: Boolean = false): Tab {
-        val t = Tab(newSession(priv), priv)
+        val t = Tab(newMotor(priv), priv)
         if (url != null && url.startsWith("http")) {
             t.pending = url
             t.url = url
@@ -541,13 +543,13 @@ class MainActivity : Activity() {
         if (::cur.isInitialized && cur !== t) {
             quiet(cur)
             // Arkada video/müzik çalan sekmeyi uyutma (Instagram hariç).
-            if (playingSession !== cur.s || noBgPlay(cur.url)) cur.s.setActive(false)
+            if (playingTab !== cur || noBgPlay(cur.url)) cur.m.setActive(false)
+            if (cur in tabs) cur.m.hide(webFrame)
         }
         cur = t
         ensureOpen(t)
-        try { gecko.releaseSession() } catch (_: Exception) {}
-        gecko.setSession(t.s)
-        wake(t.s)
+        t.m.show(webFrame)
+        wake(t)
         urlBar.setText(displayUrl(t.url))
         shownUrl = urlBar.text.toString()
         if (browser.visibility == View.VISIBLE) loadPending()
@@ -582,7 +584,10 @@ class MainActivity : Activity() {
         addTab(null, priv)
         switchTo(tabs.last())
         showHome()
-        if (priv) toast("Gizli sekme açıldı")
+        if (priv) toast(
+            if (isTv && !WebMotor.gizliDestek) "Gizli sekme: geçmişe yazılmaz, ama bu TV'de site girişleri silinmez"
+            else "Gizli sekme açıldı"
+        )
     }
 
     /** YouTube TV arayüzü tam ekran görünsün: araç çubuğu gizlenir. */
@@ -591,7 +596,7 @@ class MainActivity : Activity() {
         val hide = isYoutubeTv(cur.url)
         if (hide && toolbar.visibility == View.VISIBLE) {
             toolbar.visibility = View.GONE
-            gecko.requestFocus()
+            page.requestFocus()
             if (!ytHintShown) { ytHintShown = true; toast("Ana ekran için Geri tuşunu basılı tut") }
         } else if (!hide) toolbar.visibility = View.VISIBLE
     }
@@ -604,7 +609,7 @@ class MainActivity : Activity() {
 
     /** Sekmenin motor oturumunu, gerçekten gösterileceği an açar. */
     private fun ensureOpen(t: Tab) {
-        if (!t.s.isOpen) try { t.s.open(Gecko.runtime(this)) } catch (_: Exception) {}
+        if (!t.m.isOpen) try { t.m.open() } catch (_: Exception) {}
     }
 
     private fun loadPending() {
@@ -613,13 +618,11 @@ class MainActivity : Activity() {
         t.pending = null
         val state = t.state
         t.state = null
+        if (isTv) t.savedState = null // artık canlı sayfanın kendi geçmişi kaydedilir
         if (t.resumeAt > 0) t.resumeUntil = SystemClock.elapsedRealtime() + 300_000
         val go = {
-            if (state == null) t.s.loadUri(p)
-            else {
-                if (isTv) t.s.settings.userAgentOverride = if (isYoutubeTv(p)) TV_UA else null
-                t.s.restoreState(state)
-            }
+            if (isTv) t.m.ua = if (isYoutubeTv(p)) TV_UA else null
+            if (state == null || !t.m.restore(state, p)) t.m.loadUri(p)
         }
         if (needsSwitch(p)) applyExemption(p) { go() } else go()
     }
@@ -637,15 +640,17 @@ class MainActivity : Activity() {
                 switchTo(tabs[min(i, tabs.size - 1)])
             }
         }
-        if (playingSession === t.s) {
-            playingSession = null
+        if (playingTab === t) {
+            playingTab = null
             pagePlaying = false
             MediaService.media = null
             MediaService.playing = false
             MediaService.stop(this)
             renderNowPlaying()
         }
-        try { if (t.s.isOpen) t.s.close() } catch (_: Exception) {}
+        t.m.hide(webFrame)
+        if (cur.m !== t.m) cur.m.show(webFrame)
+        try { if (t.m.isOpen) t.m.close() } catch (_: Exception) {}
         renderTabCount()
         if (home.visibility == View.VISIBLE) buildRecent()
     }
@@ -654,18 +659,18 @@ class MainActivity : Activity() {
         val i = tabs.indexOf(t)
         if (i < 0) return
         val wasCur = t === cur
-        if (wasCur) try { gecko.releaseSession() } catch (_: Exception) {}
-        try { if (t.s.isOpen) t.s.close() } catch (_: Exception) {}
-        val nt = Tab(newSession(t.priv), t.priv)
+        if (wasCur) t.m.hide(webFrame)
+        try { if (t.m.isOpen) t.m.close() } catch (_: Exception) {}
+        val nt = Tab(newMotor(t.priv), t.priv)
         nt.url = t.url
         nt.title = t.title
         tabs[i] = nt
         if (wasCur) {
             cur = nt
             ensureOpen(nt)
-            gecko.setSession(nt.s)
-            wake(nt.s)
-            if (nt.url.startsWith("http")) nt.s.loadUri(nt.url)
+            nt.m.show(webFrame)
+            wake(nt)
+            if (nt.url.startsWith("http")) nt.m.loadUri(nt.url)
         } else if (nt.url.startsWith("http")) {
             nt.pending = nt.url
         }
@@ -687,8 +692,8 @@ class MainActivity : Activity() {
                 .put("t", it.title ?: "")
                 .put("c", if (waiting) it.resumeAt + 3 else it.vidCur)
                 .put("d", if (waiting) it.resumeDur else it.vidDur)
-                .put("p", if (waiting) it.resumePlay else pagePlaying && playingSession === it.s)
-            val state = it.savedState
+                .put("p", if (waiting) it.resumePlay else pagePlaying && playingTab === it)
+            val state = it.m.state() ?: it.savedState
             if (state != null && state.length < 150_000) o.put("s", state)
             a.put(o)
         }
@@ -705,7 +710,8 @@ class MainActivity : Activity() {
 
     /** Sık gelen değişiklikleri (video saniyesi, kaydırma) en geç 10 sn içinde bir kez yazar. */
     private fun scheduleSave() {
-        if (savePending) return
+        // Arkadayken (video durdurulmuşken) yazılan kayıt, çıkarken yazılanı bozmasın.
+        if (savePending || isTv && stopped) return
         savePending = true
         home.postDelayed(saveRun, 10_000)
     }
@@ -730,7 +736,7 @@ class MainActivity : Activity() {
                 val state = o.optString("s")
                 if (state.isNotEmpty() && t.pending != null) {
                     t.savedState = state
-                    t.state = GeckoSession.SessionState.fromString(state)
+                    t.state = state
                 }
                 // Videonun ortasında kalındıysa birkaç saniye geriden devam et.
                 if (t.vidCur > 10 && t.vidCur < t.vidDur - 15) {
@@ -768,14 +774,14 @@ class MainActivity : Activity() {
         }
 
         override fun onDisconnect(port: WebExtension.Port) {
-            tabs.forEach { if (it.igPort === port) it.igPort = null }
+            tabs.forEach { t -> (t.m as? GeckoMotor)?.let { if (it.port === port) it.port = null } }
         }
     }
 
     private val pageMedia = object : WebExtension.MessageDelegate {
         override fun onConnect(port: WebExtension.Port) {
             val t = tabOf(port.sender.session) ?: return
-            t.igPort = port
+            (t.m as? GeckoMotor)?.port = port
             port.setDelegate(igPortDelegate)
         }
 
@@ -785,53 +791,110 @@ class MainActivity : Activity() {
             sender: WebExtension.MessageSender,
         ): GeckoResult<Any>? {
             val o = message as? JSONObject ?: return null
-            val title = o.optString("title")
-            if (title.isNotBlank() && MediaService.title.isBlank()) MediaService.title = title
-            when (o.optString("t")) {
-                "tvnav" -> return GeckoResult.fromValue<Any>(isTv && !cursorMode)
-                "tap" -> if (sender.session === cur.s && browser.visibility == View.VISIBLE) {
-                    tap(o.optDouble("x").toFloat(), o.optDouble("y").toFloat())
-                }
-                "toolbar" -> if (sender.session === cur.s && browser.visibility == View.VISIBLE) {
-                    findViewById<View>(R.id.btnHome).requestFocus()
-                }
-                "vidres" -> onVideoResult(o)
-                "pos" -> tabOf(sender.session)?.let {
-                    // Açılışta henüz sarılmadıysa aynı videonun baştaki saniyeleri kaydı ezmesin.
-                    if (it.resumeAt > 0 && SystemClock.elapsedRealtime() < it.resumeUntil &&
-                        kotlin.math.abs(o.optDouble("dur") - it.resumeDur) < 3
-                    ) return null
-                    it.vidCur = o.optDouble("cur", 0.0)
-                    it.vidDur = o.optDouble("dur", 0.0)
-                    scheduleSave()
-                }
-                "resume" -> {
-                    val t = tabOf(sender.session) ?: return null
-                    val match = t.resumeAt > 0 && SystemClock.elapsedRealtime() < t.resumeUntil &&
-                        kotlin.math.abs(o.optDouble("dur") - t.resumeDur) < 3
-                    val answer = JSONObject().put("at", if (match) t.resumeAt else 0.0).put("play", t.resumePlay)
-                    if (match) t.resumeAt = 0.0
-                    return GeckoResult.fromValue<Any>(answer)
-                }
-                "play" -> if (!pagePlaying) {
-                    pagePlaying = true
-                    sender.session?.let { playingSession = it }
-                    MediaService.playing = true
-                    askNotificationPermission()
-                    MediaService.start(this@MainActivity)
-                    keepScreenOn(true)
-                    renderNowPlaying()
-                }
-                "pause" -> if (pagePlaying) {
-                    pagePlaying = false
-                    if (MediaService.media == null) MediaService.playing = false
-                    MediaService.refresh(this@MainActivity)
-                    keepScreenOn(MediaService.playing)
-                    renderNowPlaying()
-                }
-            }
+            val t = tabOf(sender.session)
+            val r = pageAsk(t, o)
+            if (r != null) return GeckoResult.fromValue<Any>(r)
+            pageMessage(t, o)
             return null
         }
+    }
+
+    /** Sayfadaki yardımcının hemen yanıt beklediği sorular; soru değilse null. */
+    private fun pageAsk(t: Tab?, o: JSONObject): Any? = when (o.optString("t")) {
+        "tvnav" -> isTv && !cursorMode
+        "resume" -> if (t == null) null else {
+            val match = t.resumeAt > 0 && SystemClock.elapsedRealtime() < t.resumeUntil &&
+                kotlin.math.abs(o.optDouble("dur") - t.resumeDur) < 3
+            val answer = JSONObject().put("at", if (match) t.resumeAt else 0.0).put("play", t.resumePlay)
+            if (match) t.resumeAt = 0.0
+            answer
+        }
+        else -> null
+    }
+
+    /** Sayfadaki yardımcıdan gelen haberler: video oynadı/durdu, kaçıncı saniyede, kumanda istekleri. */
+    private fun pageMessage(t: Tab?, o: JSONObject) {
+        Gecko.log("mesaj $o")
+        val title = o.optString("title")
+        if (title.isNotBlank() && MediaService.title.isBlank()) MediaService.title = title
+        val shown = t === cur && browser.visibility == View.VISIBLE
+        when (o.optString("t")) {
+            "tap" -> if (shown) tap(o.optDouble("x").toFloat(), o.optDouble("y").toFloat())
+            "toolbar" -> if (shown) findViewById<View>(R.id.btnHome).requestFocus()
+            "vidres" -> onVideoResult(o)
+            "igres" -> igWaiting?.let { igWaiting = null; it(o) }
+            "atlandi" -> toast("Sponsor kısmı atlandı")
+            "pos" -> t?.let {
+                // Açılışta henüz sarılmadıysa aynı videonun baştaki saniyeleri kaydı ezmesin.
+                if (it.resumeAt > 0 && SystemClock.elapsedRealtime() < it.resumeUntil &&
+                    kotlin.math.abs(o.optDouble("dur") - it.resumeDur) < 3
+                ) return
+                it.vidCur = o.optDouble("cur", 0.0)
+                it.vidDur = o.optDouble("dur", 0.0)
+                scheduleSave()
+            }
+            "play" -> if (!pagePlaying) {
+                pagePlaying = true
+                t?.let { playingTab = it }
+                keepScreenOn(true)
+                if (!isTv) {
+                    MediaService.playing = true
+                    askNotificationPermission()
+                    MediaService.start(this)
+                }
+                renderNowPlaying()
+            }
+            // TV'de uygulama arkadayken durdurulan video "oynuyordu" diye hatırlanır.
+            "pause" -> if (pagePlaying && !(isTv && stopped)) {
+                pagePlaying = false
+                if (MediaService.media == null) MediaService.playing = false
+                MediaService.refresh(this)
+                keepScreenOn(MediaService.playing)
+                renderNowPlaying()
+            }
+        }
+    }
+
+    // ------------------------------------------------ TV motorunun haberleri
+
+    private fun tabOf(m: Motor): Tab? = tabs.firstOrNull { it.m === m }
+
+    private val webOlay = object : WebMotor.Olay {
+        override fun gidiyor(m: WebMotor, url: String, yonlendirme: Boolean) =
+            tabOf(m)?.let { intercept(it, url, yonlendirme, false) } ?: false
+
+        override fun engelKapali(url: String) = isExempt(url)
+        override fun kimlik(url: String) = if (isYoutubeTv(url)) TV_UA else null
+        override fun adres(m: WebMotor, url: String, dokunma: Boolean) { tabOf(m)?.let { onUrl(it, url, dokunma) } }
+        override fun basladi(m: WebMotor, url: String) { Gecko.log("basladi $url"); tabOf(m)?.let { onStartPage(it) } }
+        override fun ilerledi(m: WebMotor, yuzde: Int) { tabOf(m)?.let { onProgress(it, yuzde) } }
+        override fun bitti(m: WebMotor) { Gecko.log("pageStop ok=true ${cur.url}"); if (cur.m === m) progress.visibility = View.GONE; scheduleSave() }
+        override fun baslik(m: WebMotor, ad: String?) { tabOf(m)?.let { onTitle(it, ad) } }
+        override fun geri(m: WebMotor, var_: Boolean) { tabOf(m)?.canGoBack = var_ }
+        override fun tamEkran(m: WebMotor, acik: Boolean) { Gecko.log("tamEkran $acik"); if (cur.m === m) onFull(acik) }
+        override fun kaydi(m: WebMotor, y: Int) { tabOf(m)?.scrollY = y }
+        override fun engellendi(m: WebMotor) { tabOf(m)?.let { it.pageBlocked++ }; Stats.add(Stats.AD, 1) }
+        override fun coktu(m: WebMotor) { Gecko.log("COKTU"); tabOf(m)?.let { restartTab(it) } }
+        override fun dosya(url: String) = openExternal(url)
+        override fun kapat(m: WebMotor) { tabOf(m)?.let { closeTab(it) } }
+        override fun mesaj(m: WebMotor, o: JSONObject) = pageMessage(tabOf(m), o)
+        override fun sor(m: WebMotor, o: JSONObject): Any? = pageAsk(tabOf(m), o)
+    }
+
+    private var sponsorVideo = ""
+
+    /** TV'de YouTube videosu açılınca sponsor kısımlarını öğrenir ve sayfaya bildirir. */
+    private fun sponsor(t: Tab) {
+        if (!isTv || !isYoutubeTv(t.url)) return
+        val v = Regex("[?&]v=([\\w-]{11})").find(t.url)?.groupValues?.get(1) ?: return
+        if (v == sponsorVideo) return
+        sponsorVideo = v
+        Thread {
+            Gecko.log("sponsor soruluyor $v")
+            val s = Sponsor.of(v) ?: return@Thread
+            Gecko.log("sponsor $s")
+            runOnUiThread { if (v in t.url) t.m.post(JSONObject().put("t", "atla").put("v", v).put("s", s)) }
+        }.start()
     }
 
     /** uBlock Origin'in simgesindeki sayı = bu sayfada engellediği reklam sayısı. */
@@ -866,14 +929,19 @@ class MainActivity : Activity() {
 
     private fun uboIsOff(): Boolean = uboOff ?: (Gecko.ublock?.metaData?.enabled == false)
 
-    private fun needsSwitch(u: String): Boolean =
-        Gecko.ublock != null && isExempt(u) != uboIsOff() ||
-            session.settings.useTrackingProtection == isExempt(u)
+    private fun needsSwitch(u: String): Boolean {
+        val s = cur.s ?: return false // TV motoru engeli sayfaya giderken kendisi ayarlar
+        return Gecko.ublock != null && isExempt(u) != uboIsOff() || s.settings.useTrackingProtection == isExempt(u)
+    }
 
     /** Site istisna listesindeyse uBlock ve izleyici korumasını kapatır, değilse açar. */
     private fun applyExemption(u: String, then: () -> Unit) {
         val off = isExempt(u)
-        session.settings.setUseTrackingProtection(!off)
+        val s = cur.s
+        if (s == null) {
+            then(); return
+        }
+        s.settings.setUseTrackingProtection(!off)
         val e = Gecko.ublock
         if (e == null || off == uboIsOff()) {
             then(); return
@@ -885,7 +953,7 @@ class MainActivity : Activity() {
         r.accept({ ne ->
             if (ne != null) {
                 Gecko.replace(ne)
-                tabs.forEach { it.s.webExtensionController.setActionDelegate(ne, ublockBadge) }
+                tabs.forEach { it.s?.webExtensionController?.setActionDelegate(ne, ublockBadge) }
             }
             then()
         }, { then() })
@@ -898,7 +966,7 @@ class MainActivity : Activity() {
         val nowOff = if (h in set) { set.remove(h); false } else { set.add(h); true }
         getSharedPreferences("app", MODE_PRIVATE).edit().putStringSet("exempt", set).apply()
         toast(if (nowOff) "$h için reklam engeli kapatıldı" else "$h için reklam engeli açıldı")
-        applyExemption(currentUrl) { session.reload() }
+        applyExemption(currentUrl) { motor.reload() }
     }
 
     private fun parseBadge(s: String?): Int {
@@ -911,6 +979,129 @@ class MainActivity : Activity() {
         return t.filter { it.isDigit() }.toIntOrNull() ?: 0
     }
 
+    private fun onUrl(t: Tab, url: String?, gesture: Boolean) {
+        if (t.url != (url ?: "")) {
+            t.vidCur = 0.0
+            t.vidDur = 0.0
+            if (gesture) t.resumeAt = 0.0
+        }
+        t.url = url ?: ""
+        scheduleSave()
+        sponsor(t)
+        if (!t.priv && !(isTv && isYoutubeTv(t.url) && t.url.contains("#/watch"))) {
+            History.add(this, t.url, null)
+        }
+        if (t === cur) {
+            renderTvChrome()
+            // TV'de odak adres kutusunda kalabiliyor: kullanıcı yazmıyorsa yine de güncelle.
+            if (!urlBar.hasFocus() || urlBar.text.toString() == shownUrl) urlBar.setText(displayUrl(t.url))
+            shownUrl = urlBar.text.toString()
+            renderShield()
+            renderDownloadBtn()
+        }
+    }
+
+    /** Sayfaya gidilmeden önce: true dönerse gidiş durdurulur (gerekirse başka adres açılmıştır). */
+    private fun intercept(t: Tab, u: String, redirect: Boolean, newWindow: Boolean): Boolean {
+        Gecko.log("intercept $u redirect=$redirect new=$newWindow")
+        val scheme = Uri.parse(u).scheme?.lowercase(tr) ?: ""
+        if (isTv && (scheme == "http" || scheme == "https") && !newWindow) {
+            val now = SystemClock.elapsedRealtime()
+            val tvUrl = youtubeTvUrl(u)
+            if (tvUrl != null && now > ytTvBlockedUntil) {
+                if (redirect || now - ytTvLast < 2500) {
+                    // YouTube TV arayüzünü vermedi: döngüye girmeden normal siteyi aç.
+                    if (now - ytTvLast < 15_000) {
+                        ytTvBlockedUntil = now + 600_000
+                        t.m.loadUri(u)
+                        return true
+                    }
+                } else {
+                    ytTvLast = now
+                    t.m.loadUri(tvUrl)
+                    return true
+                }
+            }
+        }
+        if (scheme in setOf("http", "https", "about", "data", "blob", "javascript", "moz-extension", "file", "resource")) {
+            if (newWindow) {
+                // Yeni pencere yerine aynı sekmede aç (açılır reklam pencereleri zaten engelli).
+                t.m.loadUri(u)
+                return true
+            }
+            if ((scheme == "http" || scheme == "https") && needsSwitch(u)) {
+                // Engel durumu bu site için değişiyor: önce uBlock'u aç/kapat, sonra sayfayı yükle.
+                applyExemption(u) { t.m.loadUri(u) }
+                return true
+            }
+            return false
+        }
+        if (scheme == "intent") {
+            // "Uygulamada aç" yönlendirmeleri reklamlı uygulamalara götürmesin; varsa web adresini aç.
+            try {
+                val i = Intent.parseUri(u, Intent.URI_INTENT_SCHEME)
+                i.getStringExtra("browser_fallback_url")?.let { t.m.loadUri(it) }
+            } catch (_: Exception) {}
+            return true
+        }
+        // tel:, mailto:, whatsapp: gibi adresleri ilgili uygulamaya ver.
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
+        } catch (_: Exception) {}
+        return true
+    }
+
+    private fun onStartPage(t: Tab) {
+        Gecko.log("pageStart ${t.url}")
+        t.pageBlocked = 0
+        t.badge = 0
+        sponsorVideo = ""
+        if (t !== cur) return
+        renderShield()
+        progress.progress = 5
+        progress.visibility = View.VISIBLE
+    }
+
+    private fun onProgress(t: Tab, p: Int) {
+        if (t !== cur) return
+        progress.progress = p
+        if (p >= 100) progress.visibility = View.GONE
+    }
+
+    private fun onTitle(t: Tab, title: String?) {
+        t.title = title
+        if (!t.priv) History.setTitle(this, t.url, title)
+    }
+
+    private fun onFull(on: Boolean) {
+        fullScreen = on
+        toolbar.visibility = if (on) View.GONE else View.VISIBLE
+        setFullscreenUi(on)
+        renderTvChrome()
+        if (isTv) return
+        if (on) {
+            // Video boyutu bildirilmezse (bazı siteler) varsayılan: yatay.
+            videoYonuBelli = false
+            page.postDelayed({
+                if (fullScreen && !videoYonuBelli) {
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                }
+            }, 350)
+        } else {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
+    /** İndirilecek dosyaları cihazın indirme uygulamasına bırakır. */
+    private fun openExternal(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            toast("İndirme başka uygulamada açılıyor")
+        } catch (_: Exception) {
+            toast("Bu dosya indirilemiyor")
+        }
+    }
+
     private val nav = object : GeckoSession.NavigationDelegate {
         override fun onLocationChange(
             session: GeckoSession,
@@ -918,25 +1109,7 @@ class MainActivity : Activity() {
             perms: MutableList<PermissionDelegate.ContentPermission>,
             hasUserGesture: Boolean,
         ) {
-            val t = tabOf(session) ?: return
-            if (t.url != (url ?: "")) {
-                t.vidCur = 0.0
-                t.vidDur = 0.0
-                if (hasUserGesture) t.resumeAt = 0.0
-            }
-            t.url = url ?: ""
-            scheduleSave()
-            if (!t.priv && !(isTv && isYoutubeTv(t.url) && t.url.contains("#/watch"))) {
-                History.add(this@MainActivity, t.url, null)
-            }
-            if (t === cur) {
-                renderTvChrome()
-                // TV'de odak adres kutusunda kalabiliyor: kullanıcı yazmıyorsa yine de güncelle.
-                if (!urlBar.hasFocus() || urlBar.text.toString() == shownUrl) urlBar.setText(displayUrl(t.url))
-                shownUrl = urlBar.text.toString()
-                renderShield()
-                renderDownloadBtn()
-            }
+            tabOf(session)?.let { onUrl(it, url, hasUserGesture) }
         }
 
         override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
@@ -947,63 +1120,12 @@ class MainActivity : Activity() {
             session: GeckoSession,
             request: GeckoSession.NavigationDelegate.LoadRequest,
         ): GeckoResult<AllowOrDeny>? {
-            val u = request.uri
-            Gecko.log("loadRequest $u redirect=${request.isRedirect} needsSwitch=${needsSwitch(u)}")
-            val scheme = Uri.parse(u).scheme?.lowercase(tr) ?: ""
-            if (isTv && (scheme == "http" || scheme == "https") &&
-                request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW
-            ) {
-                val now = SystemClock.elapsedRealtime()
-                val tvUrl = youtubeTvUrl(u)
-                if (tvUrl != null && now > ytTvBlockedUntil) {
-                    if (request.isRedirect || now - ytTvLast < 2500) {
-                        // YouTube TV arayüzünü vermedi: döngüye girmeden normal siteyi aç.
-                        if (now - ytTvLast < 15_000) {
-                            ytTvBlockedUntil = now + 600_000
-                            session.settings.userAgentOverride = null
-                            session.loadUri(u)
-                            return GeckoResult.fromValue(AllowOrDeny.DENY)
-                        }
-                    } else {
-                        ytTvLast = now
-                        session.settings.userAgentOverride = TV_UA
-                        session.loadUri(tvUrl)
-                        return GeckoResult.fromValue(AllowOrDeny.DENY)
-                    }
-                }
-                val ua = if (isYoutubeTv(u)) TV_UA else null
-                if (!request.isRedirect && session.settings.userAgentOverride != ua) {
-                    session.settings.userAgentOverride = ua
-                    session.loadUri(u)
-                    return GeckoResult.fromValue(AllowOrDeny.DENY)
-                }
-            }
-            if (scheme in setOf("http", "https", "about", "data", "blob", "javascript", "moz-extension", "file", "resource")) {
-                if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) {
-                    // Yeni pencere yerine aynı sekmede aç (açılır reklam pencereleri zaten engelli).
-                    session.loadUri(u)
-                    return GeckoResult.fromValue(AllowOrDeny.DENY)
-                }
-                if ((scheme == "http" || scheme == "https") && needsSwitch(u)) {
-                    // Engel durumu bu site için değişiyor: önce uBlock'u aç/kapat, sonra sayfayı yükle.
-                    applyExemption(u) { session.loadUri(u) }
-                    return GeckoResult.fromValue(AllowOrDeny.DENY)
-                }
-                return null
-            }
-            if (scheme == "intent") {
-                // "Uygulamada aç" yönlendirmeleri reklamlı uygulamalara götürmesin; varsa web adresini aç.
-                try {
-                    val i = Intent.parseUri(u, Intent.URI_INTENT_SCHEME)
-                    i.getStringExtra("browser_fallback_url")?.let { session.loadUri(it) }
-                } catch (_: Exception) {}
-                return GeckoResult.fromValue(AllowOrDeny.DENY)
-            }
-            // tel:, mailto:, whatsapp: gibi adresleri ilgili uygulamaya ver.
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
-            } catch (_: Exception) {}
-            return GeckoResult.fromValue(AllowOrDeny.DENY)
+            val t = tabOf(session) ?: return null
+            val deny = intercept(
+                t, request.uri, request.isRedirect,
+                request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW,
+            )
+            return if (deny) GeckoResult.fromValue(AllowOrDeny.DENY) else null
         }
 
         override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
@@ -1014,21 +1136,11 @@ class MainActivity : Activity() {
 
     private val progressDelegate = object : GeckoSession.ProgressDelegate {
         override fun onPageStart(session: GeckoSession, url: String) {
-            Gecko.log("pageStart $url")
-            val t = tabOf(session) ?: return
-            t.pageBlocked = 0
-            t.badge = 0
-            if (t !== cur) return
-            renderShield()
-            progress.progress = 5
-            progress.visibility = View.VISIBLE
+            tabOf(session)?.let { onStartPage(it) }
         }
 
         override fun onProgressChange(session: GeckoSession, progress: Int) {
-            Gecko.log("progress $progress")
-            if (session !== cur.s) return
-            this@MainActivity.progress.progress = progress
-            if (progress >= 100) this@MainActivity.progress.visibility = View.GONE
+            tabOf(session)?.let { onProgress(it, progress) }
         }
 
         override fun onPageStop(session: GeckoSession, success: Boolean) {
@@ -1038,46 +1150,22 @@ class MainActivity : Activity() {
 
         override fun onSessionStateChange(session: GeckoSession, sessionState: GeckoSession.SessionState) {
             val t = tabOf(session) ?: return
-            t.savedState = sessionState.toString()
+            (t.m as? GeckoMotor)?.last = sessionState.toString()
             if (stopped) saveTabs() else scheduleSave()
         }
     }
 
     private val contentDelegate = object : GeckoSession.ContentDelegate {
         override fun onTitleChange(session: GeckoSession, title: String?) {
-            val t = tabOf(session) ?: return
-            t.title = title
-            if (!t.priv) History.setTitle(this@MainActivity, t.url, title)
+            tabOf(session)?.let { onTitle(it, title) }
         }
 
         override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
-            if (session !== cur.s) return
-            this@MainActivity.fullScreen = fullScreen
-            toolbar.visibility = if (fullScreen) View.GONE else View.VISIBLE
-            setFullscreenUi(fullScreen)
-            renderTvChrome()
-            if (isTv) return
-            if (fullScreen) {
-                // Video boyutu bildirilmezse (bazı siteler) varsayılan: yatay.
-                videoYonuBelli = false
-                gecko.postDelayed({
-                    if (this@MainActivity.fullScreen && !videoYonuBelli) {
-                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                    }
-                }, 350)
-            } else {
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            }
+            if (session === cur.s) onFull(fullScreen)
         }
 
         override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
-            // İndirilecek dosyaları cihazın indirme uygulamasına bırak.
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(response.uri)))
-                toast("İndirme başka uygulamada açılıyor")
-            } catch (_: Exception) {
-                toast("Bu dosya indirilemiyor")
-            }
+            openExternal(response.uri)
         }
 
         override fun onCloseRequest(session: GeckoSession) {
@@ -1085,12 +1173,10 @@ class MainActivity : Activity() {
         }
 
         override fun onCrash(session: GeckoSession) {
-            Gecko.log("CONTENT CRASH")
             tabOf(session)?.let { restartTab(it) }
         }
 
         override fun onKill(session: GeckoSession) {
-            Gecko.log("CONTENT KILL")
             tabOf(session)?.let { restartTab(it) }
         }
     }
@@ -1138,11 +1224,11 @@ class MainActivity : Activity() {
         }
 
         override fun onPlay(session: GeckoSession, mediaSession: MediaSession) {
-            playingSession = session
+            val t = tabOf(session)
+            playingTab = t
             MediaService.media = mediaSession
             SesOdagi.al(this@MainActivity, mediaSession)
             // Instagram: bildirim/arka plan oynatıcısı yok; ana ekrandaysak hemen durdur.
-            val t = tabOf(session)
             if (t != null && noBgPlay(t.url)) {
                 if (t !== cur || home.visibility == View.VISIBLE) quiet(t)
                 else keepScreenOn(true) // video izlerken ekran kararmasın
@@ -1186,7 +1272,7 @@ class MainActivity : Activity() {
         hideKeyboard()
         if (::cur.isInitialized && noBgPlay(cur.url)) {
             quiet(cur)
-            cur.s.setActive(false)
+            cur.m.setActive(false)
         }
         browser.visibility = View.GONE
         cursor.visibility = View.GONE
@@ -1200,7 +1286,7 @@ class MainActivity : Activity() {
     }
 
     private fun showBrowser() {
-        if (::cur.isInitialized) wake(cur.s)
+        if (::cur.isInitialized) wake(cur)
         home.visibility = View.GONE
         browser.visibility = View.VISIBLE
         if (isTv && cursorMode) {
@@ -1210,7 +1296,7 @@ class MainActivity : Activity() {
         loadPending()
         renderTvChrome()
         scheduleSave()
-        gecko.requestFocus()
+        page.requestFocus()
     }
 
     /**
@@ -1241,7 +1327,7 @@ class MainActivity : Activity() {
         showBrowser()
         urlBar.setText(displayUrl(url))
         shownUrl = urlBar.text.toString()
-        session.loadUri(url)
+        motor.loadUri(url)
     }
 
     /** Yazılan ya da söylenen şeyi adrese çevirir: kutu adı, site adresi veya Google araması. */
@@ -1263,11 +1349,11 @@ class MainActivity : Activity() {
 
     private fun setupToolbar() {
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener {
-            if (canGoBack) session.goBack() else showHome()
+            if (canGoBack) motor.goBack() else showHome()
         }
-        findViewById<ImageButton>(R.id.btnForward).setOnClickListener { session.goForward() }
+        findViewById<ImageButton>(R.id.btnForward).setOnClickListener { motor.goForward() }
         findViewById<ImageButton>(R.id.btnHome).setOnClickListener { showHome() }
-        findViewById<ImageButton>(R.id.btnReload).setOnClickListener { session.reload() }
+        findViewById<ImageButton>(R.id.btnReload).setOnClickListener { motor.reload() }
         findViewById<ImageButton>(R.id.btnMic).setOnClickListener { voice() }
         tabCount.setOnClickListener { tabsDialog() }
         btnDownload.setOnClickListener { downloadDialog(currentUrl) }
@@ -1279,6 +1365,8 @@ class MainActivity : Activity() {
                 .setTitle(if (off) "Bu sitede engel kapalı" else "Reklam engeli açık")
                 .setMessage(
                     (if (off) "$h için reklam engeli kapalı. Açmak için aşağıdaki düğmeye bas.\n\n"
+                    else if (isTv) "Reklamlar ve takip kodları uBlock listeleriyle engelleniyor.\n\n" +
+                        "Bir sitede video ya da sayfa düzgün açılmazsa engeli sadece o site için kapatabilirsin."
                     else "uBlock Origin reklamları, Firefox izleyici koruması da takip kodlarını engelliyor.\n\n" +
                         "Bir sitede video ya da sayfa düzgün açılmazsa engeli sadece o site için kapatabilirsin.")
                 )
@@ -1293,7 +1381,7 @@ class MainActivity : Activity() {
         urlBar.setOnEditorActionListener { v, id, ev ->
             if (id == EditorInfo.IME_ACTION_GO || (ev != null && ev.keyCode == KeyEvent.KEYCODE_ENTER && ev.action == KeyEvent.ACTION_DOWN)) {
                 openInput(v.text.toString())
-                gecko.requestFocus()
+                page.requestFocus()
                 true
             } else false
         }
@@ -1319,14 +1407,14 @@ class MainActivity : Activity() {
             if (cur.url.startsWith("http")) showBrowser()
         }
         findViewById<ImageButton>(R.id.hForward).setOnClickListener {
-            if (cur.url.startsWith("http")) { showBrowser(); session.goForward() }
+            if (cur.url.startsWith("http")) { showBrowser(); motor.goForward() }
         }
         findViewById<ImageButton>(R.id.hSaved).setOnClickListener { savedPages() }
         hTabs.setOnClickListener { tabsDialog() }
         findViewById<ImageButton>(R.id.hMenu).setOnClickListener { menuDialog() }
         if (isTv) layoutHomeForTv()
         nowPlaying.setOnClickListener {
-            tabOf(playingSession)?.let { if (it !== cur) switchTo(it) }
+            playingTab?.let { if (it !== cur && it in tabs) switchTo(it) }
             showBrowser()
         }
     }
@@ -1544,7 +1632,7 @@ class MainActivity : Activity() {
         val dns = Gecko.dnsChoice(this)
         val main = mutableListOf(
             MenuRow(R.drawable.ic_tabs, "Sekmeler", tabs.size.toString()) { tabsDialog() },
-            MenuRow(R.drawable.ic_reload, "Yenile", null) { session.reload() },
+            MenuRow(R.drawable.ic_reload, "Yenile", null) { motor.reload() },
             MenuRow(R.drawable.ic_mic, "Sesli ara", null) { voice() },
             MenuRow(R.drawable.ic_clock, "Geçmiş", null) { historyDialog() },
             MenuRow(R.drawable.ic_book, "Kaydettiğim sayfalar", null) { savedPages() },
@@ -1555,9 +1643,10 @@ class MainActivity : Activity() {
         })
         group(main)
         group(
-            listOf(
+            listOfNotNull(
                 MenuRow(R.drawable.ic_text, "Yazı boyutu", "%" + (Gecko.fontFactor(this) * 100).toInt()) { fontDialog() },
-                MenuRow(R.drawable.ic_lock, "Güvenli DNS",
+                // TV motorunda DNS cihazın ayarından gelir.
+                if (isTv) null else MenuRow(R.drawable.ic_lock, "Güvenli DNS",
                     if (dns == 0) "Kapalı" else Gecko.DNS[dns].first.substringBefore(" (")) { dnsDialog() },
             )
         )
@@ -1635,7 +1724,7 @@ class MainActivity : Activity() {
             cursor.visibility = if (cursorMode) View.VISIBLE else View.GONE
             cursor.post { cursor.centerIfUnset() }
         }
-        session.reload()
+        motor.reload()
         toast(if (cursorMode) "İmleç modu açık" else "Düğme modu: ok tuşlarıyla gez, OK ile seç")
     }
 
@@ -1745,7 +1834,7 @@ class MainActivity : Activity() {
                 if (isFinishing) return@runOnUiThread
                 wait.dismiss()
                 dialog().setTitle("Bağlantı testi sonucu")
-                    .setMessage(r + "\n\nGüvenli DNS: " + Gecko.DNS[Gecko.dnsChoice(this)].first +
+                    .setMessage(r + (if (isTv) "" else "\n\nGüvenli DNS: " + Gecko.DNS[Gecko.dnsChoice(this)].first) +
                         "\nSürüm: v" + Updater.currentCode(this))
                     .setPositiveButton("Tamam", null).show()
             }
@@ -1759,7 +1848,7 @@ class MainActivity : Activity() {
                 Gecko.setDns(this, i)
                 dlg.dismiss()
                 toast(if (i == 0) "Güvenli DNS kapatıldı" else "Güvenli DNS açıldı: " + Gecko.DNS[i].first)
-                if (currentUrl.startsWith("http")) session.reload()
+                if (currentUrl.startsWith("http")) motor.reload()
             }
             .setNegativeButton("Kapat", null)
             .show()
@@ -1774,7 +1863,8 @@ class MainActivity : Activity() {
             .setTitle("Sayfa yazı boyutu")
             .setSingleChoiceItems(labels, sel) { dlg, i ->
                 Gecko.setFontFactor(this, steps[i])
-                if (currentUrl.startsWith("http")) session.reload()
+                tabs.forEach { (it.m as? WebMotor)?.fontChanged() }
+                if (!isTv && currentUrl.startsWith("http")) motor.reload()
                 dlg.dismiss()
             }
             .setNegativeButton("Kapat", null)
@@ -1884,8 +1974,12 @@ class MainActivity : Activity() {
             .setNegativeButton("Vazgeç", null)
             .show()
         if (InstaDl.isPostPage(url)) {
-            val port = cur.igPort
-            if (port == null) {
+            if (isTv) {
+                wait.dismiss()
+                toast("Instagram'dan indirme telefonda çalışır")
+                return
+            }
+            if ((cur.m as? GeckoMotor)?.port == null) {
                 wait.dismiss()
                 toast("Sayfa daha yükleniyor, birazdan tekrar dene")
                 return
@@ -1895,17 +1989,15 @@ class MainActivity : Activity() {
                 showOptions(wait, r, false)
             }
             igWaiting = done
-            gecko.postDelayed({
+            page.postDelayed({
                 if (igWaiting === done) {
                     igWaiting = null
                     showOptions(wait, Result.failure(IllegalStateException("Instagram yanıt vermedi")), false)
                 }
             }, 25_000)
-            try {
-                port.postMessage(JSONObject().put("t", "ig"))
-            } catch (e: Exception) {
+            if (!cur.m.post(JSONObject().put("t", "ig"))) {
                 igWaiting = null
-                showOptions(wait, Result.failure(e), false)
+                showOptions(wait, Result.failure(IllegalStateException("Instagram yanıt vermedi")), false)
             }
             return
         }
@@ -2040,7 +2132,8 @@ class MainActivity : Activity() {
     private fun showIntro() {
         val slides = listOf(
             Slide(R.drawable.ic_shield, "Reklamsız internet",
-                "Boyraz Tarayıcı, Firefox motoru ve içindeki uBlock Origin ile reklamları, açılır pencereleri " +
+                "Boyraz Tarayıcı, " + (if (isTv) "uBlock listeleriyle" else "Firefox motoru ve içindeki uBlock Origin ile") +
+                    " reklamları, açılır pencereleri " +
                     "ve sizi takip eden kodları sayfa açılmadan engeller. \"Çerezleri kabul et\" pencereleri de çıkmaz."),
             Slide(R.drawable.ic_play, if (isTv) "Video kaldığı yerde bekler" else "Video ve müzik arkada çalsın",
                 (if (isTv) "Uygulamadan çıkınca video durur, dönünce kaldığı yerden devam eder. "
@@ -2213,11 +2306,11 @@ class MainActivity : Activity() {
                         backWasLong = false
                         val r = Runnable { backWasLong = true; showHome() }
                         backLong = r
-                        gecko.postDelayed(r, 700)
+                        home.postDelayed(r, 700)
                     }
                     return true
                 }
-                backLong?.let { gecko.removeCallbacks(it) }
+                backLong?.let { home.removeCallbacks(it) }
                 backLong = null
                 if (backWasLong) { backWasLong = false; return true }
                 if (e.isCanceled) return true
@@ -2240,7 +2333,7 @@ class MainActivity : Activity() {
             if (down && e.repeatCount == 0) {
                 val m = MediaService.media
                 when {
-                    m == null -> {}
+                    m == null -> if (isTv) toggleVideo()
                     k == KeyEvent.KEYCODE_MEDIA_PLAY -> m.play()
                     k == KeyEvent.KEYCODE_MEDIA_PAUSE -> m.pause()
                     MediaService.playing -> m.pause()
@@ -2252,7 +2345,7 @@ class MainActivity : Activity() {
         if (isTv && browser.visibility == View.VISIBLE) {
             if (toolbar.hasFocus()) {
                 if (k == KeyEvent.KEYCODE_DPAD_DOWN && (!urlBar.hasFocus() || !imeShown())) {
-                    if (down) { hideKeyboard(); gecko.requestFocus() }
+                    if (down) { hideKeyboard(); page.requestFocus() }
                     return true
                 }
                 return super.dispatchKeyEvent(e)
@@ -2327,8 +2420,9 @@ class MainActivity : Activity() {
 
     /** Kumanda tuşunu sayfaya (web'e) iletir. */
     private fun sendToPage(e: KeyEvent, code: Int) {
-        if (!gecko.hasFocus()) gecko.requestFocus()
-        gecko.dispatchKeyEvent(
+        val v = page
+        if (!v.hasFocus()) v.requestFocus()
+        v.dispatchKeyEvent(
             KeyEvent(e.downTime, e.eventTime, e.action, code, e.repeatCount, e.metaState)
         )
     }
@@ -2366,13 +2460,13 @@ class MainActivity : Activity() {
 
     private fun onBack() {
         when {
-            fullScreen -> session.exitFullScreen()
+            fullScreen -> motor.exitFullScreen()
             browser.visibility == View.VISIBLE && toolbar.hasFocus() -> {
                 hideKeyboard()
                 urlBar.setText(displayUrl(currentUrl))
-                gecko.requestFocus()
+                page.requestFocus()
             }
-            browser.visibility == View.VISIBLE && canGoBack -> session.goBack()
+            browser.visibility == View.VISIBLE && canGoBack -> motor.goBack()
             browser.visibility == View.VISIBLE -> showHome()
             // Ana ekrandayken geri: açık sayfaya (yenilemeden) dön.
             cur.url.startsWith("http") -> showBrowser()
@@ -2381,15 +2475,16 @@ class MainActivity : Activity() {
         }
     }
 
-    /** GeckoView'in imleç katmanına göre konumu. */
-    private fun geckoRect(): Rect {
+    /** Sayfanın imleç katmanına göre konumu. */
+    private fun pageRect(): Rect {
+        val v = page
         val a = IntArray(2)
         val b = IntArray(2)
-        gecko.getLocationInWindow(a)
+        v.getLocationInWindow(a)
         cursor.getLocationInWindow(b)
         val l = a[0] - b[0]
         val t = a[1] - b[1]
-        return Rect(l, t, l + gecko.width, t + gecko.height)
+        return Rect(l, t, l + v.width, t + v.height)
     }
 
     private fun moveCursor(k: Int, repeat: Int) {
@@ -2397,7 +2492,7 @@ class MainActivity : Activity() {
         cursor.centerIfUnset()
         // Hızlı başlar, basılı tutunca daha da hızlanır.
         val step = (12f + min(repeat, 20) * 3.5f) * d
-        val r = geckoRect()
+        val r = pageRect()
         var x = cursor.cx
         var y = cursor.cy
         when (k) {
@@ -2426,12 +2521,12 @@ class MainActivity : Activity() {
 
     /** İmlecin altındaki şeye fareyle gelinmiş gibi: menüler açılır, video düğmeleri görünür. */
     private fun hoverAtCursor() {
-        val r = geckoRect()
+        val r = pageRect()
         val x = cursor.cx
         val y = cursor.cy
         if (!r.contains(x.toInt(), y.toInt())) return
         val ev = mouseEvent(MotionEvent.ACTION_HOVER_MOVE, x - r.left, y - r.top, 0, SystemClock.uptimeMillis())
-        try { session.panZoomController.onMotionEvent(ev) } catch (_: Exception) {}
+        try { motor.hover(ev) } catch (_: Exception) {}
         ev.recycle()
     }
 
@@ -2485,26 +2580,14 @@ class MainActivity : Activity() {
     }
 
     private fun seekVideo(sec: Int) {
-        val p = cur.igPort
-        if (p != null) {
-            try {
-                p.postMessage(JSONObject().put("t", "vid").put("a", "seek").put("s", sec))
-                return
-            } catch (_: Exception) {}
-        }
+        if (motor.post(JSONObject().put("t", "vid").put("a", "seek").put("s", sec))) return
         val m = MediaService.media ?: return
         try { if (sec > 0) m.seekForward() else m.seekBackward() } catch (_: Exception) {}
         showOsd(if (sec > 0) "⏩ +$sec sn" else "⏪ ${-sec} sn")
     }
 
     private fun toggleVideo() {
-        val p = cur.igPort
-        if (p != null) {
-            try {
-                p.postMessage(JSONObject().put("t", "vid").put("a", "toggle"))
-                return
-            } catch (_: Exception) {}
-        }
+        if (motor.post(JSONObject().put("t", "vid").put("a", "toggle"))) return
         val m = MediaService.media ?: return
         try { if (MediaService.playing) m.pause() else m.play() } catch (_: Exception) {}
     }
@@ -2520,21 +2603,17 @@ class MainActivity : Activity() {
         )
     }
 
-    private fun scrollBy(dx: Float, dy: Float) {
-        session.panZoomController.scrollBy(
-            ScreenLength.fromPixels(dx.toDouble()), ScreenLength.fromPixels(dy.toDouble())
-        )
-    }
+    private fun scrollBy(dx: Float, dy: Float) = motor.scrollBy(dx, dy)
 
     private fun scrollPage(dir: Int) {
-        scrollBy(0f, dir * gecko.height * 0.8f)
+        scrollBy(0f, dir * page.height * 0.8f)
     }
 
     private fun clickAtCursor() {
         cursor.centerIfUnset()
         val x = cursor.cx
         val y = cursor.cy
-        val r = geckoRect()
+        val r = pageRect()
         if (r.contains(x.toInt(), y.toInt())) {
             tap(x - r.left, y - r.top)
             return
@@ -2567,15 +2646,16 @@ class MainActivity : Activity() {
 
     /** Kumandanın OK tuşunu parmakla dokunuşa çevirir. */
     private fun tap(x: Float, y: Float) {
-        gecko.requestFocus()
-        val pzc = session.panZoomController
+        val v = page
+        val m = motor
+        v.requestFocus()
         val t = SystemClock.uptimeMillis()
         val downEv = mouseEvent(MotionEvent.ACTION_DOWN, x, y, MotionEvent.BUTTON_PRIMARY, t)
-        try { pzc.onTouchEvent(downEv) } catch (_: Exception) {}
+        try { m.touch(downEv) } catch (_: Exception) {}
         downEv.recycle()
-        gecko.postDelayed({
+        v.postDelayed({
             val upEv = mouseEvent(MotionEvent.ACTION_UP, x, y, 0, t)
-            try { pzc.onTouchEvent(upEv) } catch (_: Exception) {}
+            try { m.touch(upEv) } catch (_: Exception) {}
             upEv.recycle()
         }, 40)
     }

@@ -60,8 +60,6 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".WvTest" android:exported="true" android:launchMode="singleTask" />
-
         <activity
             android:name=".HistoryActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation"

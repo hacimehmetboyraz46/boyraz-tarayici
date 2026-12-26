@@ -124,7 +124,7 @@
     const v = document.querySelector("video");
     const gv = performance.getEntriesByType("resource").filter((r) => /googlevideo\.com\/videoplayback/.test(r.name));
     const e = document.querySelector("ytm-player-error-message-renderer,.player-error-message-container,.ytp-error,ytm-mealbar-promo-renderer");
-    sendNative({ t: "olcum", y: location.href.slice(0, 60), v: !!v, ct: v && +v.currentTime.toFixed(1), dur: v && +(+v.duration).toFixed(0), p: v && v.paused,
+    sendNative({ t: "olcum", y: location.href.slice(0, 60), v: !!v, ct: v && +v.currentTime.toFixed(1), dur: v && isFinite(v.duration) ? Math.round(v.duration) : -1, p: v && v.paused,
       rs: v && v.readyState, ns: v && v.networkState, err: v && v.error && v.error.message, buf: v && v.buffered.length ? +v.buffered.end(v.buffered.length - 1).toFixed(1) : 0,
       gv: gv.length, h: document.hidden, hata: e ? e.innerText.replace(/\s+/g, " ").slice(0, 120) : "" });
   }, 5000);

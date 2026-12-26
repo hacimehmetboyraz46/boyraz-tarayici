@@ -107,10 +107,13 @@ eskitv)
     adb logcat -c; adb shell am start -n org.chromium.webview_shell/.WebViewBrowserActivity -a android.intent.action.VIEW -d $u | tail -1; sleep 20; echo "=== duz-$n"; shot duz-$n; tum 8
   done ;;
 yt)
-  olc(){ adb logcat -d -v time -s BOYRAZ:I | tr -d '\r' | grep -E 'olcum|ublock|extra|runtime|pageSt|LISTE is' | sed 's/^[0-9-]* //; s/\.[0-9]* I.BOYRAZ *([ 0-9]*)//' | cut -c1-420 | tail -${1:-20}; }
-  if [ $EXT = all ]; then adb logcat -c; adb shell am start -W -n $PKG/.MainActivity --es ext $EXT | grep TotalTime; for i in $(seq 1 60); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -q 'ublock ready' && break; done; sleep 25; echo "=== 0 eklentiler"; olc 12; fi
-  n=1; for id in aqz-KE-bpKQ jNQXAC9IVRw dQw4w9WgXcQ; do go "https://m.youtube.com/watch?v=$id"; sleep 45; echo "=== $n-$id"; shot $n-$id; olc 14; n=$((n+1)); done
-  go "$SP/index.html"; sleep 8; adb shell input tap 540 1500; sleep 1; shot 8-yerel; echo "=== 8 yerel video"; olc 6
+  olc(){ adb logcat -d -v time -s BOYRAZ:I | tr -d '\r' | grep -E 'mesaj|ublock|extra|runtime' | sed 's/^[0-9-]* //; s/\.[0-9]* I.BOYRAZ *([ 0-9]*)//' | cut -c1-420 | tail -${1:-20}; }
+  read W H < <(adb shell wm size | tail -1 | tr -d '\r' | sed 's/.*: //; s/x/ /'); echo "ekran $W x $H"
+  dok(){ adb shell input tap $((W*$1/1000)) $((H*$2/1000)); }
+  if [ $EXT = all ]; then adb logcat -c; adb shell am start -W -n $PKG/.MainActivity --es ext $EXT | grep TotalTime; for i in $(seq 1 60); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -q 'ublock ready' && break; done; sleep 20; echo "=== 0 eklentiler"; olc 12; fi
+  go "$SP/index.html"; sleep 7; dok 270 215; sleep 6; echo "=== 0b yerel video"; shot 0-yerel; olc 6
+  n=1; for id in dQw4w9WgXcQ kJQP7kiw5Fk 9bZkp7q19f0 JGwWNGJdvx8 fJ9rUzIMcZQ RgKAFK5djSk; do go "https://m.youtube.com/watch?v=$id"; sleep 12; dok 500 252; sleep 22; echo "=== $n-$id"; shot $n-$id; olc 9; n=$((n+1)); done
+  dok 112 881; sleep 3; echo "=== 9 kalkan"; shot 9-kalkan
   adb logcat -b crash -d | cut -c1-200 | head -30 ;;
 telefon|eski)
   oldu(){ adb logcat -b all -d -v time | grep -E 'Fatal signal|F DEBUG|Watchdog|FATAL|surfaceflinger.*(died|crash)|lowmemorykiller.*[Kk]ill' | cut -c1-220 | head -${1:-25}; }

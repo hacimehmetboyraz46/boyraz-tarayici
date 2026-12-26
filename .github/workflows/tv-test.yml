@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix: { motor: [162] }
+      matrix: { motor: [152, 162] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -44,9 +44,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { ext: yt, cpu: 0, api: 34, ram: 4096, motor: 152, ek: all }
           - { ext: yt, cpu: 0, api: 34, ram: 4096, motor: 162, ek: all }
+          - { ext: yt, cpu: 0, api: 34, ram: 4096, motor: 152, ek: bg }
           - { ext: yt, cpu: 0, api: 34, ram: 4096, motor: 162, ek: bg }
-          - { ext: telefon, cpu: 0, api: 34, ram: 4096, motor: 162, ek: all }
+          - { ext: kumanda, cpu: 0, api: 30, ram: 2048, motor: 162, ek: all, skin: "-skin 1280x720" }
+          - { ext: video, cpu: 0, api: 34, ram: 2048, motor: 162, ek: all, skin: "-skin 1280x720" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

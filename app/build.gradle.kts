@@ -7,7 +7,7 @@ val runNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
 android {
     namespace = "com.boyraz.tarayici"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.boyraz.tarayici"

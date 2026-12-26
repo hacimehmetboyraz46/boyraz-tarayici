@@ -35,7 +35,7 @@ jobs:
           ls -la ~/.android ~/.config/.android 2>&1 | grep -i 'keystore\|:' ; echo "XDG=$XDG_CONFIG_HOME USERHOME=$ANDROID_USER_HOME"
       - uses: actions/upload-artifact@v4
         with: { name: "apk-${{ matrix.motor }}", path: app/build/outputs/apk/debug/*.apk, retention-days: 3 }
-  sure:
+  care:
     needs: build
     name: "${{ matrix.no }}"
     runs-on: ubuntu-latest
@@ -44,13 +44,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { no: "sure 162 all a", motor: 162, ek: all }
-          - { no: "sure 162 all b", motor: 162, ek: all }
-          - { no: "sure 162 ubo", motor: 162, ek: ubo }
-          - { no: "sure 162 bg a", motor: 162, ek: bg }
-          - { no: "sure 162 bg b", motor: 162, ek: bg }
-          - { no: "sure 152 all", motor: 152, ek: all }
-          - { no: "sure 152 bg", motor: 152, ek: bg }
+          - { no: "care 162 all a", motor: 162, ek: all, sira: "yok yok channel channel yok oaeb oaeb eafg eafg noad noad yok" }
+          - { no: "care 162 all b", motor: 162, ek: all, sira: "yok yok eafg eafg yok noad noad oaeb oaeb channel channel yok" }
+          - { no: "care 152 all", motor: 152, ek: all, sira: "yok yok channel channel yok oaeb oaeb eafg eafg noad noad yok" }
+          - { no: "care 162 bg", motor: 162, ek: bg, sira: "yok yok yok yok yok yok" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -68,4 +65,4 @@ jobs:
           ram-size: 4096M
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: EXT=${{ matrix.ek }} bash test/run.sh sure "$(ls apk/apk-${{ matrix.motor }}/*x86_64*.apk)" 0
+          script: EXT=${{ matrix.ek }} SIRA="${{ matrix.sira }}" bash test/run.sh care "$(ls apk/apk-${{ matrix.motor }}/*x86_64*.apk)" 0

@@ -214,7 +214,7 @@ class MainActivity : Activity() {
             home.postDelayed({ if (!stopped && !closed) (cur.m as? WebMotor)?.hazirla() }, 1500)
             // Haftası dolduysa yeni reklam listesi iner; açılışı yavaşlatmasın diye bir dakika sonra.
             val c = applicationContext
-            home.postDelayed({ Thread { Liste.yenile(c) }.apply { priority = Thread.MIN_PRIORITY }.start() }, 8_000)
+            home.postDelayed({ Thread { Liste.yenile(c) }.start() }, 8_000)
         }
 
         // TV: telefondan gönderilen adresleri dinle.

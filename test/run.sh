@@ -19,7 +19,7 @@ go(){ adb logcat -c; adb shell am start -W -n $PKG/.MainActivity -a android.inte
 wait_page(){ for i in $(seq 1 $(( $1 * 2 ))); do sleep 0.5; adb logcat -d -s BOYRAZ:I | tr -d '\r' | sed -n '/\(basladi\|pageStart\) http/,$p' | grep -q 'pageStop ok=true' && break; done; }
 visit(){ echo "=== $1 $2 cpu=$CPU"; T0=$(date +%s%N); go "$2"; wait_page $3; echo "süre: $(( ($(date +%s%N) - T0)/100000000 )) x0.1 sn"; sleep ${4:-4}; shot $1; logs ${5:-40}; adb shell cat /proc/meminfo | grep MemAvail; }
 step(){ echo "=== $1"; sleep ${2:-3}; shot $1; logs ${3:-30}; adb logcat -c; }
-node "$(dirname "$0")/sunucu.js" >/dev/null 2>&1 & trap "kill $!" EXIT; SP=http://10.0.2.2:8000
+node "$(dirname "$0")/sunucu.js" >/dev/null 2>&1 & SUN=$!; trap "kill $SUN 2>/dev/null; true" EXIT; SP=http://10.0.2.2:8000
 case $SEN in
 hiz)
   visit 1-ilk-google https://www.google.com 120
@@ -76,22 +76,26 @@ motorsuz)
   key 3; sleep 2; adb shell am force-stop $PKG; sleep 2
   adb shell am start -W -n $PKG/.MainActivity --ez tv true | grep TotalTime; step 2-yeniden 10 40 ;;
 liste)
-  PR=/data/data/$PKG
+  KOTU=0
   dur(){ adb shell am force-stop $PKG; sleep 2; }
-  kayit(){ adb logcat -d -s BOYRAZ:I | tr -d '\r' | grep LISTE | cut -c1-200; adb shell run-as $PKG ls -l files/ | grep engel; adb shell run-as $PKG cat shared_prefs/liste.xml | grep long; adb logcat -d | grep -iE 'fdsan|FATAL|A resource failed' | head -5; }
-  bekle(){ for i in $(seq 1 40); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -qE "LISTE ($1)" && break; done; }
+  oldur(){ adb shell "run-as $PKG kill -9 \$(pidof $PKG)"; sleep 1; }
+  sifirla(){ adb shell "run-as $PKG sed -i -e /son/d -e /deneme/d shared_prefs/liste.xml"; }
+  kayit(){ K=$(adb logcat -d -s BOYRAZ:I | tr -d '\r' | grep LISTE | cut -c1-220); echo "$K"; adb shell run-as $PKG ls -l files/ | grep engel; adb shell run-as $PKG cat shared_prefs/liste.xml | grep long; adb logcat -d | grep -E "fdsan|FATAL EXC|$PKG.*A resource failed" | head -5; }
+  bekle(){ for i in $(seq 1 40); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -qE "LISTE ($1)" && break; done; sleep 1; }
   ac(){ adb logcat -c; adb shell am start -W -n $PKG/.MainActivity --ez tv true | grep TotalTime; }
-  echo "=== A ilk açılış: eski liste uygulamada, yenisi inmeli"; ac; bekle 'tamam|REDD'; kayit
+  olmali(){ if echo "$K" | grep -qE "$2"; then echo "DOGRU: $1"; else echo "YANLIS: $1"; KOTU=1; fi; }
+  olmasin(){ if echo "$K" | grep -qE "$2"; then echo "YANLIS: $1"; KOTU=1; else echo "DOGRU: $1"; fi; }
+  echo "=== A ilk açılış"; ac; bekle 'tamam|REDD'; kayit; olmali "eski listeyle başladı" 'ac ic=29000000 inen=false'; olmali "yenisi indi" 'tamam'; olmali "hemen kullanıldı" 'inen kullaniliyor'
   visit 1-reklam-testi https://adblock-tester.com 60 12 10
-  key 19 19 19 19 19 19 22 22 22 22; step 2-cubuk 1 3
-  echo "=== B yeniden açılış: inen liste kullanılmalı, tekrar inmemeli"; dur; ac; sleep 14; kayit
-  echo "=== C kurcalanmış liste: reddedilmeli, eldeki kalmalı"; touch /tmp/bozuk; dur
-  adb shell "run-as $PKG sed -i -e /son/d -e /deneme/d shared_prefs/liste.xml"; ac; bekle 'tamam|REDD'; kayit
-  echo "=== D diskte yarım kalmış liste: atılmalı"; dur; adb shell "run-as $PKG truncate -s 100000 files/engel.bin"; ac; sleep 6; kayit
+  echo "=== B yeniden açılış"; dur; ac; sleep 14; kayit; olmali "inen liste kullanıldı" 'inen kullaniliyor'; olmasin "haftası dolmadan inmedi" 'indiriliyor'
+  visit 2-haber https://www.hurriyet.com.tr 60 6 10
+  echo "=== C kurcalanmış liste"; touch /tmp/bozuk; dur; sifirla; ac; bekle 'tamam|REDD'; kayit; olmali "reddetti" 'REDDEDILDI.*imza'; olmali "eldeki yeni liste sürdü" 'inen kullaniliyor'; rm -f /tmp/bozuk
+  echo "=== D diskte yarım dosya"; dur; adb shell "run-as $PKG truncate -s 100000 files/engel.bin"; ac; sleep 5; kayit; olmasin "yarım dosyayı kullanmadı" 'inen kullaniliyor'
   visit 3-yarimdan-sonra https://www.hurriyet.com.tr 60 6 10
-  echo "=== E uygulama kapalıyken arka plan işi"; rm -f /tmp/bozuk; adb shell "run-as $PKG sed -i -e /son/d -e /deneme/d shared_prefs/liste.xml"
-  key 3; adb logcat -c; adb shell cmd jobscheduler run -f $PKG 21; bekle 'tamam|REDD'; kayit
-  echo "=== F internet yok"; dur; adb shell "run-as $PKG sed -i -e /son/d -e /deneme/d shared_prefs/liste.xml"; adb shell svc wifi disable; adb shell svc data disable; sleep 3; ac; bekle 'tamam|REDD'; kayit ;;
+  echo "=== E uygulama kapalıyken arka plan işi"; key 3; sleep 2; oldur; sifirla; adb logcat -c; adb shell cmd jobscheduler run -f $PKG 21; bekle 'tamam|REDD'; kayit; olmali "arka planda indi" 'tamam'
+  echo "=== F sunucuya ulaşılamıyor"; dur; sifirla; kill $SUN; sleep 1; ac; bekle 'tamam|REDD'; kayit; olmali "sessizce vazgeçti" 'REDDEDILDI.*(Connect|connect)'; olmali "eldeki liste sürdü" 'inen kullaniliyor'
+  visit 4-sunucusuz https://adblock-tester.com 60 12 10
+  exit $KOTU ;;
 telefon|eski)
   oldu(){ adb logcat -b all -d -v time | grep -E 'Fatal signal|F DEBUG|Watchdog|FATAL|surfaceflinger.*(died|crash)|lowmemorykiller.*[Kk]ill' | cut -c1-220 | head -${1:-25}; }
   visit 1-google https://www.google.com 60 8

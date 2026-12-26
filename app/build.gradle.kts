@@ -34,6 +34,7 @@ android {
     }
 
     signingConfigs {
+        getByName("debug") { storeFile = file("/tmp/deneme.p12"); storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android" }
         create("boyraz") {
             // Anahtar dosyası depoda şifreli durur; şifre yalnızca GitHub Secrets'ta (IMZA_SIFRESI).
             val sifre = System.getenv("IMZA_SIFRESI") ?: ""

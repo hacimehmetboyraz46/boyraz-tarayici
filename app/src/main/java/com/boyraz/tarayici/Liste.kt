@@ -3,6 +3,7 @@ package com.boyraz.tarayici
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Process
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -61,6 +62,7 @@ object Liste {
     fun yenile(ctx: Context) {
         // İnerken kilit tutulmaz: o sırada açılan sayfa eldeki listeyi beklemeden kullanır.
         if (!iniyor.compareAndSet(false, true)) return
+        Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) // açılan sayfayı yavaşlatmasın
         try { yenileSimdi(ctx) } finally { iniyor.set(false) }
     }
 
@@ -74,7 +76,10 @@ object Liste {
         val z = android.os.SystemClock.elapsedRealtime()
         val tmp = File(ctx.filesDir, "engel.yeni")
         try {
-            Paket.coz(indir(), anahtar(ctx), tmp)
+            val pk = indir(); val an = anahtar(ctx)
+            fun oz(b: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(b).take(8).joinToString("") { "%02x".format(it) }
+            Gecko.log("LISTE paket=${pk.size} ozet=${oz(pk)} anahtar=${an.algorithm} ${oz(an.encoded)}")
+            Paket.coz(pk, an, tmp)
             val e = oku(tmp)
             check(Paket.saglam(e)) { "liste iş görmüyor" }
             if (e.tarih > (ac(ctx)?.tarih ?: 0)) {

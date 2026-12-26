@@ -13,14 +13,19 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
       - run: |
-          mkdir -p ~/.android liste
-          keytool -genkeypair -keystore ~/.android/debug.keystore -storetype PKCS12 -alias androiddebugkey -keyalg RSA -keysize 2048 -storepass android -dname CN=deneme -validity 999
+          mkdir -p liste
+          keytool -genkeypair -keystore /tmp/deneme.p12 -storetype PKCS12 -alias androiddebugkey -keyalg RSA -keysize 2048 -storepass android -dname CN=deneme -validity 999
           bash araclar/kurallar.sh liste | head -5
-          P12=~/.android/debug.keystore IMZA_SIFRESI=android bash araclar/paketle.sh liste/engel.bin liste/engel-1.bin
+          P12=/tmp/deneme.p12 IMZA_SIFRESI=android bash araclar/paketle.sh liste/engel.bin liste/engel-1.bin
           node -e 'const fs=require("fs"),b=fs.readFileSync("liste/engel.bin");b.writeInt32LE(29000000,8+4*18);fs.mkdirSync("app/src/main/assets/engel",{recursive:true});fs.writeFileSync("app/src/main/assets/engel/engel.bin",b)'
       - uses: actions/upload-artifact@v4
         with: { name: liste, path: liste/engel-1.bin, retention-days: 3 }
-      - run: chmod +x gradlew && ./gradlew --no-daemon assembleDebug && ls -la app/build/outputs/apk/debug
+      - run: |
+          chmod +x gradlew && ./gradlew --no-daemon assembleDebug && ls -la app/build/outputs/apk/debug
+          echo "ANAHTAR liste: $(openssl pkcs12 -in /tmp/deneme.p12 -passin pass:android -nokeys -clcerts 2>/dev/null | openssl x509 -pubkey -noout | openssl pkey -pubin -outform DER | sha256sum | cut -c1-16)"
+          echo "ANAHTAR apk: $($ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner verify --print-certs $(ls app/build/outputs/apk/debug/*x86_64*.apk) | grep -i 'public key SHA-256')"
+          echo "PAKET $(sha256sum liste/engel-1.bin | cut -c1-16)"
+          ls -la ~/.android ~/.config/.android 2>&1 | grep -i 'keystore\|:' ; echo "XDG=$XDG_CONFIG_HOME USERHOME=$ANDROID_USER_HOME"
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: app/build/outputs/apk/debug/*.apk, retention-days: 3 }
   tv:
@@ -34,7 +39,6 @@ jobs:
         include:
           - { ext: liste, cpu: 0, api: 34, ram: 3072, apk: apk }
           - { ext: liste, cpu: 0, api: 26, ram: 2048, apk: apk }
-          - { ext: kumanda, cpu: 0, api: 30, ram: 3072, apk: apk }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

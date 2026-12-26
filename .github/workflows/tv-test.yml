@@ -6,18 +6,20 @@ permissions:
   contents: read
   actions: read
 jobs:
-  motorlar:
-    name: "motorlar ${{ matrix.no }}"
+  yol:
+    name: "${{ matrix.no }}"
     runs-on: ubuntu-latest
     timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { no: 1, sira: "152-all 162-all 152-bg 162-bg" }
-          - { no: 2, sira: "162-all 152-all 162-bg 152-bg" }
-          - { no: 3, sira: "152-bg 152-all 162-bg 162-all" }
-          - { no: 4, sira: "162-bg 162-all 152-bg 152-all" }
+          - { no: "liste 152 a", motor: 152, yol: liste }
+          - { no: "liste 152 b", motor: 152, yol: liste }
+          - { no: "liste 162", motor: 162, yol: liste }
+          - { no: "cikis 152 a", motor: 152, yol: cikis }
+          - { no: "cikis 152 b", motor: 152, yol: cikis }
+          - { no: "cikis 162", motor: 162, yol: cikis }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -35,4 +37,4 @@ jobs:
           ram-size: 4096M
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: EXT="${{ matrix.sira }}" bash test/run.sh motorlar "$(ls apk/apk-152/*x86_64*.apk)" 0
+          script: EXT="${{ matrix.yol }}" bash test/run.sh yol "$(ls apk/apk-${{ matrix.motor }}/*x86_64*.apk)" 0

@@ -71,12 +71,14 @@ object Liste {
         val now = System.currentTimeMillis()
         // Saat ileri geri oynamış olabilir (TV açılışta saatini geç alıyor): mutlak farka bakılır.
         if (abs(now - p.getLong("son", 0)) < HAFTA || abs(now - p.getLong("deneme", 0)) < ARA) return
-        p.edit().putLong("deneme", now).apply()
+        val tmp = File(ctx.filesDir, "engel.yeni")
         Gecko.log("LISTE indiriliyor")
         val z = android.os.SystemClock.elapsedRealtime()
-        val tmp = File(ctx.filesDir, "engel.yeni")
         try {
-            val pk = indir(); val an = anahtar(ctx)
+            val paket = indir()
+            // Ara verme yalnızca inen paket işe yaramazsa: internet geç gelirse sonraki açılışta hemen denenir.
+            p.edit().putLong("deneme", now).apply()
+            val pk = paket; val an = anahtar(ctx)
             fun oz(b: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(b).take(8).joinToString("") { "%02x".format(it) }
             Gecko.log("LISTE paket=${pk.size} ozet=${oz(pk)} anahtar=${an.algorithm} ${oz(an.encoded)}")
             Paket.coz(pk, an, tmp)

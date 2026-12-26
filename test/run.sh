@@ -19,7 +19,7 @@ go(){ adb logcat -c; adb shell am start -W -n $PKG/.MainActivity -a android.inte
 wait_page(){ for i in $(seq 1 $(( $1 * 2 ))); do sleep 0.5; adb logcat -d -s BOYRAZ:I | tr -d '\r' | sed -n '/\(basladi\|pageStart\) http/,$p' | grep -q 'pageStop ok=true' && break; done; }
 visit(){ echo "=== $1 $2 cpu=$CPU"; T0=$(date +%s%N); go "$2"; wait_page $3; echo "süre: $(( ($(date +%s%N) - T0)/100000000 )) x0.1 sn"; sleep ${4:-4}; shot $1; logs ${5:-40}; adb shell cat /proc/meminfo | grep MemAvail; }
 step(){ echo "=== $1"; sleep ${2:-3}; shot $1; logs ${3:-30}; adb logcat -c; }
-node "$(dirname "$0")/sunucu.js" >/dev/null 2>&1 & SUN=$!; trap "kill $SUN 2>/dev/null; true" EXIT; SP=http://10.0.2.2:8000
+node "$(dirname "$0")/sunucu.js" >/dev/null 2>&1 & SUN=$!; trap "kill $SUN 2>/dev/null; true" EXIT; SP=http://10.0.2.2:8000; for i in $(seq 1 50); do curl -s -o /dev/null $(echo $SP | sed s/10.0.2.2/localhost/)/index.html && break; sleep 0.2; done
 case $SEN in
 hiz)
   visit 1-ilk-google https://www.google.com 120
@@ -78,7 +78,7 @@ motorsuz)
 liste)
   KOTU=0
   dur(){ adb shell am force-stop $PKG; sleep 2; }
-  oldur(){ adb shell "run-as $PKG kill -9 \$(pidof $PKG)"; sleep 1; }
+  oldur(){ sleep 4; adb shell am kill $PKG; sleep 2; [ -n "$(adb shell pidof $PKG)" ] && adb shell "run-as $PKG kill -9 \$(pidof $PKG)"; sleep 1; echo "kapatma sonrası pid: [$(adb shell pidof $PKG)]"; }
   sifirla(){ adb shell "run-as $PKG sed -i -e /son/d -e /deneme/d shared_prefs/liste.xml"; }
   kayit(){ K=$(adb logcat -d -s BOYRAZ:I | tr -d '\r' | grep LISTE | cut -c1-220); echo "$K"; adb shell run-as $PKG ls -l files/ | grep engel; adb shell run-as $PKG cat shared_prefs/liste.xml | grep long; adb logcat -d | grep -E "fdsan|FATAL EXC|$PKG.*A resource failed" | head -5; }
   bekle(){ for i in $(seq 1 40); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -qE "LISTE ($1)" && break; done; sleep 1; }
@@ -99,6 +99,13 @@ liste)
   echo "=== NEDEN KAPANDI"; adb shell dumpsys activity exit-info $PKG | tr -d '\r' | grep -E 'timestamp|reason|description|process=' | cut -c1-260 | head -80
   adb logcat -b crash -d | cut -c1-220 | head -40; adb shell ls -la /data/tombstones 2>&1 | head -5
   exit $KOTU ;;
+eskitv)
+  adb shell dumpsys package com.google.android.webview | grep -m2 version; adb shell dumpsys package com.android.webview | grep -m1 versionName
+  tum(){ adb logcat -d -v time | grep -E 'chromium|cr_|BOYRAZ|GLES|OpenGL|libEGL' | grep -v ENGEL | cut -c1-240 | tail -${1:-25}; }
+  for u in $SP/index.html https://example.com https://tr.wikipedia.org/wiki/Elektrik https://www.google.com; do n=$(echo $u | sed 's/https*:..//' | tr -cd 'a-z' | cut -c1-14)
+    go $u; sleep 10; echo "=== biz-$n"; shot biz-$n; tum
+    adb logcat -c; adb shell am start -n org.chromium.webview_shell/.WebViewBrowserActivity -a android.intent.action.VIEW -d $u | tail -1; sleep 8; echo "=== duz-$n"; shot duz-$n; tum 8
+  done ;;
 telefon|eski)
   oldu(){ adb logcat -b all -d -v time | grep -E 'Fatal signal|F DEBUG|Watchdog|FATAL|surfaceflinger.*(died|crash)|lowmemorykiller.*[Kk]ill' | cut -c1-220 | head -${1:-25}; }
   visit 1-google https://www.google.com 60 8

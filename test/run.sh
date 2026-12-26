@@ -1,7 +1,7 @@
 #!/bin/bash
 which convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null 2>&1
 # $1=senaryo (hiz|kumanda|youtube|telefon)  $2=apk  $3=işlemci kotası (yüzde, 0=sınırsız)
-SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|motorlar|yol|guncel|sure|care) TV=false;; esac; EXT=${EXT:-all}
+SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|motorlar|yol|guncel|sure|care|ileri) TV=false;; esac; EXT=${EXT:-all}
 adb wait-for-device; adb shell cat /proc/meminfo | head -3
 adb install -r -g "$APK" || exit 1
 adb shell settings put secure immersive_mode_confirmations confirmed; adb logcat -G 16M; adb logcat -c
@@ -106,6 +106,16 @@ eskitv)
     go $u; sleep 20; echo "=== biz-$n"; shot biz-$n; tum
     adb logcat -c; adb shell am start -n org.chromium.webview_shell/.WebViewBrowserActivity -a android.intent.action.VIEW -d $u | tail -1; sleep 20; echo "=== duz-$n"; shot duz-$n; tum 8
   done ;;
+ileri)
+  olc(){ adb logcat -d -v time | tr -d '\r' | grep -E 'BYZ |"olay"' | sed 's/^[0-9-]* //; s/^\([0-9:.]*\) [A-Z]\/[A-Za-z ]* *([ 0-9]*)/\1/' | cut -c1-330 | head -${1:-40}; }
+  read W H < <(adb shell wm size | tail -1 | tr -d '\r' | sed 's/.*: //; s/x/ /'); echo "ekran $W x $H"
+  dok(){ adb shell input tap $((W*$1/1000)) $((H*$2/1000)); }
+  adb shell am start -W -n $PKG/.MainActivity --es ext $EXT | grep TotalTime; for i in $(seq 1 40); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -q 'ublock ready' && break; done; sleep 18
+  for k in 1 2 3; do
+    go "https://m.youtube.com/watch?v=dQw4w9WgXcQ&list=RDdQw4w9WgXcQ&start_radio=1&ileri=32&n=$k"; sleep 9; adb logcat -d -s BOYRAZ:I | grep olcum | tail -1 | grep -q '"p":false' || dok 500 252
+    sleep 18; shot $k-ilk; sleep 26; shot $k-siradaki; echo "=== $k"; olc 46
+  done
+  adb logcat -b crash -d | cut -c1-200 | head -20 ;;
 care)
   olc(){ adb logcat -d -v time | tr -d '\r' | grep -E 'BYZ |olay.*(playing|error)' | sed 's/^[0-9-]* //; s/^\([0-9:.]*\) [A-Z]\/[A-Za-z]* *([ 0-9]*)/\1/' | cut -c1-560 | head -${1:-26}; }
   read W H < <(adb shell wm size | tail -1 | tr -d '\r' | sed 's/.*: //; s/x/ /'); echo "ekran $W x $H"
@@ -127,7 +137,7 @@ sure)
   for k in 1 2 3 4 5 6; do
     [ $k = 4 ] && { adb shell am force-stop $PKG; sleep 2; }
     go "$U"; sleep 9; adb logcat -d -s BOYRAZ:I | grep olcum | tail -1 | grep -q '"p":false' || dok 500 252
-    for i in $(seq 1 45); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -q '"playing"' && break; done; echo "=== $k $EXT bekleme~$i"; [ $k = 1 -o $k = 3 -o $k = 6 -o $i -gt 8 ] && shot $k-$EXT; sleep 3; olc 14
+    for i in $(seq 1 45); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -q '"playing"' && break; done; echo "=== $k $EXT bekleme~$i"; [ $k = 1 -o $k = 3 -o $k = 6 -o $i -gt 8 ] && shot $k-$EXT; sleep 3; olc 14; adb logcat -d -v time | grep 'BYZ ' | cut -c7-200
   done
   adb logcat -b crash -d | cut -c1-200 | head -20 ;;
 guncel)

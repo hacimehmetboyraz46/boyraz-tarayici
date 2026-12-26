@@ -13,7 +13,7 @@
         "*://m.youtube.com/*"
       ],
       "js": [
-        "yt-deneme.js"
+        "yt.js"
       ],
       "run_at": "document_start",
       "all_frames": false,

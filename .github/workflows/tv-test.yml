@@ -45,9 +45,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { no: "care a", motor: 162, ek: all, sira: "yok yok sade channel oaeb eafg noad adunit yok channel oaeb" }
-          - { no: "care b", motor: 162, ek: all, sira: "yok yok adunit noad eafg oaeb channel sade yok eafg noad" }
-          - { no: "care c", motor: 162, ek: all, sira: "yok yok channel channel eafg eafg oaeb oaeb yok adunit noad" }
+          - { no: "sure a", sen: sure, motor: 162, ek: all }
+          - { no: "sure b", sen: sure, motor: 162, ek: all }
+          - { no: "sure c", sen: sure, motor: 162, ek: all }
+          - { no: "sure bg", sen: sure, motor: 162, ek: bg }
+          - { no: "ileri a", sen: ileri, motor: 162, ek: all }
+          - { no: "ileri b", sen: ileri, motor: 162, ek: all }
+          - { no: "cikis", sen: yol, motor: 162, ek: cikis }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -65,4 +69,4 @@ jobs:
           ram-size: 4096M
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: EXT=${{ matrix.ek }} SIRA="${{ matrix.sira }}" bash test/run.sh care "$(ls apk/apk-${{ matrix.motor }}/*x86_64*.apk)" 0
+          script: EXT=${{ matrix.ek }} bash test/run.sh ${{ matrix.sen }} "$(ls apk/apk-${{ matrix.motor }}/*x86_64*.apk)" 0

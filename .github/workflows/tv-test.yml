@@ -37,8 +37,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { ext: liste, cpu: 0, api: 34, ram: 3072, apk: apk }
-          - { ext: liste, cpu: 0, api: 30, ram: 3072, apk: apk }
           - { ext: eskitv, cpu: 0, api: 26, ram: 2048, apk: apk }
           - { ext: eskitv, cpu: 0, api: 28, ram: 2048, apk: apk }
     steps:

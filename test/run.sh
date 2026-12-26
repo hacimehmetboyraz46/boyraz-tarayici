@@ -102,9 +102,9 @@ liste)
 eskitv)
   adb shell dumpsys package com.google.android.webview | grep -m2 version; adb shell dumpsys package com.android.webview | grep -m1 versionName
   tum(){ adb logcat -d -v time | grep -E 'chromium|cr_|BOYRAZ|GLES|OpenGL|libEGL' | grep -v ENGEL | cut -c1-240 | tail -${1:-25}; }
-  for u in $SP/index.html https://example.com https://tr.wikipedia.org/wiki/Elektrik https://www.google.com; do n=$(echo $u | sed 's/https*:..//' | tr -cd 'a-z' | cut -c1-14)
-    go $u; sleep 10; echo "=== biz-$n"; shot biz-$n; tum
-    adb logcat -c; adb shell am start -n org.chromium.webview_shell/.WebViewBrowserActivity -a android.intent.action.VIEW -d $u | tail -1; sleep 8; echo "=== duz-$n"; shot duz-$n; tum 8
+  for u in https://www.hurriyet.com.tr https://adblock-tester.com https://www.sabah.com.tr; do n=$(echo $u | sed 's/https*:..//' | tr -cd 'a-z' | cut -c1-14)
+    go $u; sleep 20; echo "=== biz-$n"; shot biz-$n; tum
+    adb logcat -c; adb shell am start -n org.chromium.webview_shell/.WebViewBrowserActivity -a android.intent.action.VIEW -d $u | tail -1; sleep 20; echo "=== duz-$n"; shot duz-$n; tum 8
   done ;;
 telefon|eski)
   oldu(){ adb logcat -b all -d -v time | grep -E 'Fatal signal|F DEBUG|Watchdog|FATAL|surfaceflinger.*(died|crash)|lowmemorykiller.*[Kk]ill' | cut -c1-220 | head -${1:-25}; }

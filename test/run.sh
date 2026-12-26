@@ -1,7 +1,7 @@
 #!/bin/bash
 which convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null 2>&1
 # $1=senaryo (hiz|kumanda|youtube|telefon)  $2=apk  $3=işlemci kotası (yüzde, 0=sınırsız)
-SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|kiyas) TV=false;; esac; EXT=${EXT:-all}
+SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|motorlar) TV=false;; esac; EXT=${EXT:-all}
 adb wait-for-device; adb shell cat /proc/meminfo | head -3
 adb install -r -g "$APK" || exit 1
 adb shell settings put secure immersive_mode_confirmations confirmed; adb logcat -G 16M; adb logcat -c
@@ -106,7 +106,7 @@ eskitv)
     go $u; sleep 20; echo "=== biz-$n"; shot biz-$n; tum
     adb logcat -c; adb shell am start -n org.chromium.webview_shell/.WebViewBrowserActivity -a android.intent.action.VIEW -d $u | tail -1; sleep 20; echo "=== duz-$n"; shot duz-$n; tum 8
   done ;;
-kiyas)
+motorlar)
   olc(){ adb logcat -d -v time -s BOYRAZ:I | tr -d '\r' | grep -E 'olcum' | sed 's/^[0-9-]* //; s/\.[0-9]* I.BOYRAZ *([ 0-9]*)//' | cut -c1-420 | tail -${1:-8}; }
   read W H < <(adb shell wm size | tail -1 | tr -d '\r' | sed 's/.*: //; s/x/ /'); echo "ekran $W x $H"
   dok(){ adb shell input tap $((W*$1/1000)) $((H*$2/1000)); }

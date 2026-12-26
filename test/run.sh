@@ -1,7 +1,7 @@
 #!/bin/bash
 which convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null 2>&1
 # $1=senaryo (hiz|kumanda|youtube|telefon)  $2=apk  $3=işlemci kotası (yüzde, 0=sınırsız)
-SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt) TV=false;; esac; EXT=${EXT:-all}
+SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|kiyas) TV=false;; esac; EXT=${EXT:-all}
 adb wait-for-device; adb shell cat /proc/meminfo | head -3
 adb install -r -g "$APK" || exit 1
 adb shell settings put secure immersive_mode_confirmations confirmed; adb logcat -G 16M; adb logcat -c
@@ -106,6 +106,22 @@ eskitv)
     go $u; sleep 20; echo "=== biz-$n"; shot biz-$n; tum
     adb logcat -c; adb shell am start -n org.chromium.webview_shell/.WebViewBrowserActivity -a android.intent.action.VIEW -d $u | tail -1; sleep 20; echo "=== duz-$n"; shot duz-$n; tum 8
   done ;;
+kiyas)
+  olc(){ adb logcat -d -v time -s BOYRAZ:I | tr -d '\r' | grep -E 'olcum' | sed 's/^[0-9-]* //; s/\.[0-9]* I.BOYRAZ *([ 0-9]*)//' | cut -c1-420 | tail -${1:-8}; }
+  read W H < <(adb shell wm size | tail -1 | tr -d '\r' | sed 's/.*: //; s/x/ /'); echo "ekran $W x $H"
+  dok(){ adb shell input tap $((W*$1/1000)) $((H*$2/1000)); }
+  kapak(){ adb exec-out screencap -p > /tmp/k.png; p=$(convert /tmp/k.png -format "%[fx:int(255*p{$((W*60/1000)),$((H*100/1000))}.r)]" info:); echo "kapak $p"; [ "${p:-0}" -gt 200 ]; }
+  curl -s -m 5 https://api.ipify.org | cut -d. -f1,2; echo
+  n=0; for c in $EXT; do m=${c%-*}; EXT=${c#*-}; n=$((n+1))
+    adb uninstall $PKG >/dev/null 2>&1; adb install -g "$(ls apk/apk-$m/*x86_64*.apk)" | tail -1; adb logcat -c
+    adb shell am start -W -n $PKG/.MainActivity --es ext $EXT | grep TotalTime
+    if [ $EXT = all ]; then for i in $(seq 1 40); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -q 'ublock ready' && break; done; adb logcat -d -s BOYRAZ:I | grep -o 'ublock ready.*'; sleep 18; else sleep 6; fi
+    for id in dQw4w9WgXcQ JGwWNGJdvx8; do
+      go "https://m.youtube.com/watch?v=$id"; sleep 10; dok 500 252; sleep 3; if kapak; then dok 903 105; sleep 2; dok 500 252; fi
+      sleep 22; echo "=== $n-$m-$EXT-$id"; shot $n-$m-$EXT-$id; olc 7
+    done
+  done
+  adb logcat -b crash -d | cut -c1-200 | head -20 ;;
 yt)
   olc(){ adb logcat -d -v time -s BOYRAZ:I | tr -d '\r' | grep -E 'mesaj|ublock|extra|runtime' | sed 's/^[0-9-]* //; s/\.[0-9]* I.BOYRAZ *([ 0-9]*)//' | cut -c1-420 | tail -${1:-20}; }
   read W H < <(adb shell wm size | tail -1 | tr -d '\r' | sed 's/.*: //; s/x/ /'); echo "ekran $W x $H"

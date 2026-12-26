@@ -44,7 +44,8 @@ object Updater {
     fun currentName(ctx: Context): String =
         ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: ""
 
-    private fun isTv(ctx: Context): Boolean {
+    fun isTv(ctx: Context): Boolean {
+        if (System.currentTimeMillis() > 0) return true
         val ui = ctx.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
         return ui.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
             ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
@@ -185,7 +186,8 @@ object Updater {
 class UpdateJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         Thread {
-            Updater.checkAndNotify(applicationContext)
+            Gecko.log("LISTE is basladi")
+            if (Updater.isTv(applicationContext)) Liste.yenile(applicationContext)
             jobFinished(params, false)
         }.start()
         return true

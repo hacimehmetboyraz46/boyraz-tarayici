@@ -75,6 +75,23 @@ motorsuz)
   visit 1-google https://www.google.com 60 8
   key 3; sleep 2; adb shell am force-stop $PKG; sleep 2
   adb shell am start -W -n $PKG/.MainActivity --ez tv true | grep TotalTime; step 2-yeniden 10 40 ;;
+liste)
+  PR=/data/data/$PKG
+  dur(){ adb shell am force-stop $PKG; sleep 2; }
+  kayit(){ adb logcat -d -s BOYRAZ:I | tr -d '\r' | grep LISTE | cut -c1-200; adb shell run-as $PKG ls -l files/ | grep engel; adb shell run-as $PKG cat shared_prefs/liste.xml | grep long; adb logcat -d | grep -iE 'fdsan|FATAL|A resource failed' | head -5; }
+  bekle(){ for i in $(seq 1 40); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -qE "LISTE ($1)" && break; done; }
+  ac(){ adb logcat -c; adb shell am start -W -n $PKG/.MainActivity --ez tv true | grep TotalTime; }
+  echo "=== A ilk açılış: eski liste uygulamada, yenisi inmeli"; ac; bekle 'tamam|REDD'; kayit
+  visit 1-reklam-testi https://adblock-tester.com 60 12 10
+  key 19 19 19 19 19 19 22 22 22 22; step 2-cubuk 1 3
+  echo "=== B yeniden açılış: inen liste kullanılmalı, tekrar inmemeli"; dur; ac; sleep 14; kayit
+  echo "=== C kurcalanmış liste: reddedilmeli, eldeki kalmalı"; touch /tmp/bozuk; dur
+  adb shell "run-as $PKG sed -i -e /son/d -e /deneme/d shared_prefs/liste.xml"; ac; bekle 'tamam|REDD'; kayit
+  echo "=== D diskte yarım kalmış liste: atılmalı"; dur; adb shell "run-as $PKG truncate -s 100000 files/engel.bin"; ac; sleep 6; kayit
+  visit 3-yarimdan-sonra https://www.hurriyet.com.tr 60 6 10
+  echo "=== E uygulama kapalıyken arka plan işi"; rm -f /tmp/bozuk; adb shell "run-as $PKG sed -i -e /son/d -e /deneme/d shared_prefs/liste.xml"
+  key 3; adb logcat -c; adb shell cmd jobscheduler run -f $PKG 21; bekle 'tamam|REDD'; kayit
+  echo "=== F internet yok"; dur; adb shell "run-as $PKG sed -i -e /son/d -e /deneme/d shared_prefs/liste.xml"; adb shell svc wifi disable; adb shell svc data disable; sleep 3; ac; bekle 'tamam|REDD'; kayit ;;
 telefon|eski)
   oldu(){ adb logcat -b all -d -v time | grep -E 'Fatal signal|F DEBUG|Watchdog|FATAL|surfaceflinger.*(died|crash)|lowmemorykiller.*[Kk]ill' | cut -c1-220 | head -${1:-25}; }
   visit 1-google https://www.google.com 60 8

@@ -70,10 +70,12 @@ object Liste {
         val now = System.currentTimeMillis()
         // Saat ileri geri oynamış olabilir (TV açılışta saatini geç alıyor): mutlak farka bakılır.
         if (abs(now - p.getLong("son", 0)) < HAFTA || abs(now - p.getLong("deneme", 0)) < ARA) return
-        p.edit().putLong("deneme", now).apply()
         val tmp = File(ctx.filesDir, "engel.yeni")
         try {
-            Paket.coz(indir(), anahtar(ctx), tmp)
+            val paket = indir()
+            // Ara verme yalnızca inen paket işe yaramazsa: internet geç gelirse sonraki açılışta hemen denenir.
+            p.edit().putLong("deneme", now).apply()
+            Paket.coz(paket, anahtar(ctx), tmp)
             val e = oku(tmp)
             check(Paket.saglam(e)) { "liste iş görmüyor" }
             if (e.tarih > (ac(ctx)?.tarih ?: 0)) {

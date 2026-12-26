@@ -120,6 +120,12 @@
     }, 120);
   }
 
+  const cizelge = () => performance.getEntriesByType("resource")
+    .filter((r) => /googlevideo\.com\/|youtubei\/v1\/(player|get_watch)/.test(r.name))
+    .map((r) => (/googlevideo/.test(r.name) ? (/initplayback/.test(r.name) ? "I" : "G") : /get_watch/.test(r.name) ? "W" : "P") + Math.round(r.startTime / 100) / 10 + "-" + Math.round(r.responseEnd / 100) / 10).slice(0, 12).join(" ");
+  if (top === self) for (const o of ["play", "playing", "waiting", "loadedmetadata", "error"]) document.addEventListener(o, (e) => {
+    if (e.target.tagName === "VIDEO") sendNative({ t: "olay", o: o, ms: Math.round(performance.now()), ct: +e.target.currentTime.toFixed(1), dur: Math.round(e.target.duration || 0), rek: !!document.querySelector(".ad-showing,.ad-interrupting,ytm-promoted-video-renderer,.ytp-ad-player-overlay"), ist: cizelge() });
+  }, true);
   if (top === self) setInterval(() => {
     const v = document.querySelector("video");
     const gv = performance.getEntriesByType("resource").filter((r) => /googlevideo\.com\/videoplayback/.test(r.name));

@@ -35,7 +35,7 @@ jobs:
           ls -la ~/.android ~/.config/.android 2>&1 | grep -i 'keystore\|:' ; echo "XDG=$XDG_CONFIG_HOME USERHOME=$ANDROID_USER_HOME"
       - uses: actions/upload-artifact@v4
         with: { name: "apk-${{ matrix.motor }}", path: app/build/outputs/apk/debug/*.apk, retention-days: 3 }
-  guncel:
+  sure:
     needs: build
     name: "${{ matrix.no }}"
     runs-on: ubuntu-latest
@@ -44,9 +44,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { no: "guncel 152 a", motor: 152 }
-          - { no: "guncel 152 b", motor: 152 }
-          - { no: "guncel 162", motor: 162 }
+          - { no: "sure 162 all a", motor: 162, ek: all }
+          - { no: "sure 162 all b", motor: 162, ek: all }
+          - { no: "sure 162 ubo", motor: 162, ek: ubo }
+          - { no: "sure 162 bg a", motor: 162, ek: bg }
+          - { no: "sure 162 bg b", motor: 162, ek: bg }
+          - { no: "sure 152 all", motor: 152, ek: all }
+          - { no: "sure 152 bg", motor: 152, ek: bg }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -64,4 +68,4 @@ jobs:
           ram-size: 4096M
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: EXT=all bash test/run.sh guncel "$(ls apk/apk-${{ matrix.motor }}/*x86_64*.apk)" 0
+          script: EXT=${{ matrix.ek }} bash test/run.sh sure "$(ls apk/apk-${{ matrix.motor }}/*x86_64*.apk)" 0

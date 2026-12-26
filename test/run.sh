@@ -89,12 +89,15 @@ liste)
   visit 1-reklam-testi https://adblock-tester.com 60 12 10
   echo "=== B yeniden açılış"; dur; ac; sleep 14; kayit; olmali "inen liste kullanıldı" 'inen kullaniliyor'; olmasin "haftası dolmadan inmedi" 'indiriliyor'
   visit 2-haber https://www.hurriyet.com.tr 60 6 10
+  echo "=== B2 iki dakika açık kalma"; P1=$(adb shell pidof $PKG); for u in https://tr.wikipedia.org/wiki/Elektrik https://www.google.com https://www.hurriyet.com.tr https://adblock-tester.com; do go $u; sleep 25; echo "pid $(adb shell pidof $PKG) (ilk $P1)"; adb logcat -b all -d | grep -E 'Killing|am_kill|am_proc_died|Fatal signal|force.?stop' | grep -i boyraz | cut -c1-240 | head -5; done
   echo "=== C kurcalanmış liste"; touch /tmp/bozuk; dur; sifirla; ac; bekle 'tamam|REDD'; kayit; olmali "reddetti" 'REDDEDILDI.*imza'; olmali "eldeki yeni liste sürdü" 'inen kullaniliyor'; rm -f /tmp/bozuk
   echo "=== D diskte yarım dosya"; dur; adb shell "run-as $PKG truncate -s 100000 files/engel.bin"; ac; sleep 5; kayit; olmasin "yarım dosyayı kullanmadı" 'inen kullaniliyor'
   visit 3-yarimdan-sonra https://www.hurriyet.com.tr 60 6 10
   echo "=== E uygulama kapalıyken arka plan işi"; key 3; sleep 2; oldur; sifirla; adb logcat -c; adb shell cmd jobscheduler run -f $PKG 21; bekle 'tamam|REDD'; kayit; olmali "arka planda indi" 'tamam'
   echo "=== F sunucuya ulaşılamıyor"; dur; sifirla; kill $SUN; sleep 1; ac; bekle 'tamam|REDD'; kayit; olmali "sessizce vazgeçti" 'REDDEDILDI.*(Connect|connect)'; olmali "eldeki liste sürdü" 'inen kullaniliyor'
   visit 4-sunucusuz https://adblock-tester.com 60 12 10
+  echo "=== NEDEN KAPANDI"; adb shell dumpsys activity exit-info $PKG | tr -d '\r' | grep -E 'timestamp|reason|description|process=' | cut -c1-260 | head -80
+  adb logcat -b crash -d | cut -c1-220 | head -40; adb shell ls -la /data/tombstones 2>&1 | head -5
   exit $KOTU ;;
 telefon|eski)
   oldu(){ adb logcat -b all -d -v time | grep -E 'Fatal signal|F DEBUG|Watchdog|FATAL|surfaceflinger.*(died|crash)|lowmemorykiller.*[Kk]ill' | cut -c1-220 | head -${1:-25}; }

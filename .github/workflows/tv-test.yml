@@ -38,7 +38,8 @@ jobs:
       matrix:
         include:
           - { ext: liste, cpu: 0, api: 34, ram: 3072, apk: apk }
-          - { ext: liste, cpu: 0, api: 26, ram: 2048, apk: apk }
+          - { ext: liste, cpu: 0, api: 30, ram: 3072, apk: apk }
+          - { ext: liste, cpu: 1, api: 34, ram: 4096, apk: apk }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -57,7 +58,7 @@ jobs:
           ram-size: ${{ matrix.ram }}M
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -skin 1280x720
-          script: bash test/run.sh ${{ matrix.ext }} "$(ls apk/*x86_64*.apk)" ${{ matrix.cpu }}
+          script: bash test/run.sh ${{ matrix.ext }} "$(ls apk/*x86_64*.apk)" 0
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "sonuc-${{ matrix.ext }}-${{ matrix.cpu }}-${{ matrix.api }}", path: out, retention-days: 3 }

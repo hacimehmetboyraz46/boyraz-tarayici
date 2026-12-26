@@ -16,6 +16,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Telefon motoru güncel mi
+        continue-on-error: true
+        run: |
+          bizde=$(grep -oE 'geckoview:geckoview:[0-9]+' app/build.gradle.kts | grep -oE '[0-9]+$')
+          son=$(curl -fsSL https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/maven-metadata.xml | grep -oE '<release>[0-9]+' | grep -oE '[0-9]+')
+          echo "bizde $bizde, güncel $son"
+          if [ $((son - bizde)) -ge 2 ]; then echo "::warning::Telefon motoru eskidi: bizde Firefox $bizde, güncel $son"; fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

@@ -81,7 +81,27 @@
     }
     return best;
   }
+  // Kalkan penceresi için: video takıldıysa nerede takıldığını söyle.
+  function vidDurum(port) {
+    const v = pickVideo();
+    let parca = 0;
+    try {
+      for (const r of performance.getEntriesByType("resource")) {
+        if (/\.googlevideo\.com\/videoplayback/.test(r.name)) parca++;
+      }
+    } catch (e) {}
+    const cevap = { t: "durum", var: !!v };
+    if (v) {
+      Object.assign(cevap, {
+        cur: v.currentTime, dur: isFinite(v.duration) ? v.duration : -1,
+        bekliyor: !v.paused && !v.ended && v.readyState < 3,
+        hazir: v.readyState, ag: v.networkState, hata: v.error ? v.error.code : 0, parca: parca,
+      });
+    }
+    try { port.postMessage(cevap); } catch (e) {}
+  }
   function vidCmd(msg, port) {
+    if (msg.a === "durum") return vidDurum(port);
     const v = pickVideo();
     if (!v) { try { port.postMessage({ t: "vidres", ok: false }); } catch (e) {} return; }
     try {

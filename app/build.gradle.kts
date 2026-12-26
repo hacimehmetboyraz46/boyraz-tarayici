@@ -86,7 +86,7 @@ kotlin {
 }
 
 dependencies {
-    implementation("org.mozilla.geckoview:geckoview:152.+")
+    implementation("org.mozilla.geckoview:geckoview:162.+")
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("com.github.teamnewpipe:NewPipeExtractor:v0.27.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")

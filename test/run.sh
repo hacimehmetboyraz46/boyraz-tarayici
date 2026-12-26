@@ -1,7 +1,7 @@
 #!/bin/bash
 which convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null 2>&1
 # $1=senaryo (hiz|kumanda|youtube|telefon)  $2=apk  $3=işlemci kotası (yüzde, 0=sınırsız)
-SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski) TV=false;; esac
+SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt) TV=false;; esac; EXT=${EXT:-all}
 adb wait-for-device; adb shell cat /proc/meminfo | head -3
 adb install -r -g "$APK" || exit 1
 adb shell settings put secure immersive_mode_confirmations confirmed; adb logcat -G 16M; adb logcat -c
@@ -15,7 +15,7 @@ shot(){ # görüntü günlüğe küçük resim olarak yazılır
 logs(){ adb logcat -d -v time -s BOYRAZ:I chromium:E AndroidRuntime:E | tr -d '\r' | cut -c1-240 | grep -v 'favicon' | head -${1:-60}
   adb logcat -d -v time | grep -E 'am_kill|Killing .*boyraz|ANR in|Fatal signal' | cut -c1-200 | head -5; }
 key(){ for k in "$@"; do adb shell input keyevent $k; sleep 0.7; done; }
-go(){ adb logcat -c; adb shell am start -W -n $PKG/.MainActivity -a android.intent.action.VIEW -d "$1" --ez tv $TV | grep -E 'TotalTime|Error'; }
+go(){ adb logcat -c; adb shell am start -W -n $PKG/.MainActivity -a android.intent.action.VIEW -d "$1" --ez tv $TV --es ext $EXT | grep -E 'TotalTime|Error'; }
 wait_page(){ for i in $(seq 1 $(( $1 * 2 ))); do sleep 0.5; adb logcat -d -s BOYRAZ:I | tr -d '\r' | sed -n '/\(basladi\|pageStart\) http/,$p' | grep -q 'pageStop ok=true' && break; done; }
 visit(){ echo "=== $1 $2 cpu=$CPU"; T0=$(date +%s%N); go "$2"; wait_page $3; echo "süre: $(( ($(date +%s%N) - T0)/100000000 )) x0.1 sn"; sleep ${4:-4}; shot $1; logs ${5:-40}; adb shell cat /proc/meminfo | grep MemAvail; }
 step(){ echo "=== $1"; sleep ${2:-3}; shot $1; logs ${3:-30}; adb logcat -c; }
@@ -106,6 +106,12 @@ eskitv)
     go $u; sleep 20; echo "=== biz-$n"; shot biz-$n; tum
     adb logcat -c; adb shell am start -n org.chromium.webview_shell/.WebViewBrowserActivity -a android.intent.action.VIEW -d $u | tail -1; sleep 20; echo "=== duz-$n"; shot duz-$n; tum 8
   done ;;
+yt)
+  olc(){ adb logcat -d -v time -s BOYRAZ:I | tr -d '\r' | grep -E 'olcum|ublock|extra|runtime|pageSt|LISTE is' | sed 's/^[0-9-]* //; s/\.[0-9]* I.BOYRAZ *([ 0-9]*)//' | cut -c1-420 | tail -${1:-20}; }
+  if [ $EXT = all ]; then adb logcat -c; adb shell am start -W -n $PKG/.MainActivity --es ext $EXT | grep TotalTime; for i in $(seq 1 60); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -q 'ublock ready' && break; done; sleep 25; echo "=== 0 eklentiler"; olc 12; fi
+  n=1; for id in aqz-KE-bpKQ jNQXAC9IVRw dQw4w9WgXcQ; do go "https://m.youtube.com/watch?v=$id"; sleep 45; echo "=== $n-$id"; shot $n-$id; olc 14; n=$((n+1)); done
+  go "$SP/index.html"; sleep 8; adb shell input tap 540 1500; sleep 1; shot 8-yerel; echo "=== 8 yerel video"; olc 6
+  adb logcat -b crash -d | cut -c1-200 | head -30 ;;
 telefon|eski)
   oldu(){ adb logcat -b all -d -v time | grep -E 'Fatal signal|F DEBUG|Watchdog|FATAL|surfaceflinger.*(died|crash)|lowmemorykiller.*[Kk]ill' | cut -c1-220 | head -${1:-25}; }
   visit 1-google https://www.google.com 60 8

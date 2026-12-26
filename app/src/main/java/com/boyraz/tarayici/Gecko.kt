@@ -48,7 +48,7 @@ object Gecko {
         applyDns(settings, dnsChoice(ctx))
         val rt = GeckoRuntime.create(ctx.applicationContext, settings)
         runtime = rt
-        if (testExt != "none") setupUblock(rt)
+        if (testExt != "none" && testExt != "bg") setupUblock(rt)
         if (testExt != "none") rt.webExtensionController
             .ensureBuiltIn("resource://android/assets/bgplay/", "bgplay@boyraz.tarayici")
             .accept({ e -> if (e != null) bgReady(e) }, { })

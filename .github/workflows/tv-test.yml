@@ -6,7 +6,11 @@ permissions:
   contents: read
 jobs:
   build:
+    name: "build ${{ matrix.motor }}"
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { motor: [152, 162] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -19,32 +23,37 @@ jobs:
           P12=/tmp/deneme.p12 IMZA_SIFRESI=android bash araclar/paketle.sh liste/engel.bin liste/engel-1.bin
           node -e 'const fs=require("fs"),b=fs.readFileSync("liste/engel.bin");b.writeInt32LE(29000000,8+4*18);fs.mkdirSync("app/src/main/assets/engel",{recursive:true});fs.writeFileSync("app/src/main/assets/engel/engel.bin",b)'
       - uses: actions/upload-artifact@v4
-        with: { name: liste, path: liste/engel-1.bin, retention-days: 3 }
+        with: { name: "liste-${{ matrix.motor }}", path: liste/engel-1.bin, retention-days: 3 }
       - run: |
-          chmod +x gradlew && ./gradlew --no-daemon assembleDebug && ls -la app/build/outputs/apk/debug
+          chmod +x gradlew; M="-Pmotor=${{ matrix.motor }}.+"
+          (./gradlew --no-daemon $M assembleDebug || { echo "SDK 37 ile"; ./gradlew --no-daemon $M -Psdk=37 assembleDebug; }) && ls -la app/build/outputs/apk/debug
           echo "ANAHTAR liste: $(openssl pkcs12 -in /tmp/deneme.p12 -passin pass:android -nokeys -clcerts 2>/dev/null | openssl x509 -pubkey -noout | openssl pkey -pubin -outform DER | sha256sum | cut -c1-16)"
           echo "ANAHTAR apk: $($ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner verify --print-certs $(ls app/build/outputs/apk/debug/*x86_64*.apk) | grep -i 'public key SHA-256')"
           echo "PAKET $(sha256sum liste/engel-1.bin | cut -c1-16)"
           ls -la ~/.android ~/.config/.android 2>&1 | grep -i 'keystore\|:' ; echo "XDG=$XDG_CONFIG_HOME USERHOME=$ANDROID_USER_HOME"
       - uses: actions/upload-artifact@v4
-        with: { name: apk, path: app/build/outputs/apk/debug/*.apk, retention-days: 3 }
+        with: { name: "apk-${{ matrix.motor }}", path: app/build/outputs/apk/debug/*.apk, retention-days: 3 }
   tv:
     needs: build
-    name: "tv ${{ matrix.ext }} ${{ matrix.cpu }} ${{ matrix.api }}"
+    name: "${{ matrix.ext }} ${{ matrix.ek }} ${{ matrix.motor }} ${{ matrix.api }}"
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { ext: eskitv, cpu: 0, api: 26, ram: 2048, apk: apk }
-          - { ext: eskitv, cpu: 0, api: 28, ram: 2048, apk: apk }
+          - { ext: yt, cpu: 0, api: 34, ram: 4096, motor: 152, ek: all }
+          - { ext: yt, cpu: 0, api: 34, ram: 4096, motor: 162, ek: all }
+          - { ext: yt, cpu: 0, api: 34, ram: 4096, motor: 152, ek: bg }
+          - { ext: yt, cpu: 0, api: 34, ram: 4096, motor: 162, ek: bg }
+          - { ext: telefon, cpu: 0, api: 34, ram: 4096, motor: 162, ek: all }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: "${{ matrix.apk }}", path: apk }
+        with: { name: "apk-${{ matrix.motor }}", path: apk }
       - uses: actions/download-artifact@v4
-        with: { name: liste, path: . }
+        with: { name: "liste-${{ matrix.motor }}", path: . }
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
@@ -56,8 +65,8 @@ jobs:
           cores: 4
           ram-size: ${{ matrix.ram }}M
           disk-size: 6000M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -skin 1280x720
-          script: bash test/run.sh ${{ matrix.ext }} "$(ls apk/*x86_64*.apk)" 0
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none ${{ matrix.skin }}
+          script: EXT=${{ matrix.ek }} bash test/run.sh ${{ matrix.ext }} "$(ls apk/*x86_64*.apk)" 0
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "sonuc-${{ matrix.ext }}-${{ matrix.cpu }}-${{ matrix.api }}", path: out, retention-days: 3 }
+        with: { name: "sonuc-${{ matrix.ext }}-${{ matrix.ek }}-${{ matrix.motor }}", path: out, retention-days: 3 }

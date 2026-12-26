@@ -1,6 +1,7 @@
 // uBO Lite'ın yayınladığı derlenmiş kuralları (uBlockOrigin/uBOL-home, GPL-3.0) TV'nin belleğe
 // açmadan doğrudan okuyabildiği tek dosyaya çevirir: app/src/main/assets/engel/engel.bin
-// Kullanım: node kurallar.mjs <uBOL-home/chromium> <çıktı klasörü>
+// Kullanım: node kurallar.mjs <uBOL-home/chromium> <çıktı klasörü> (listeleri indirip çalıştıran: kurallar.sh)
+// Dosyanın biçimi değişirse sürüm sayısı burada, Engel.kt'de, Paket.kt'de ve paket adında (engel-1.bin) birlikte artar.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -80,7 +81,7 @@ const push = (m, k, v) => { const a = m.get(k); if (a) a.push(v); else m.set(k, 
 // ---------------------------------------------------------------- başlık (yerler sonradan doldurulur)
 
 const HEAD = ["psl", "any", "third", "rules", "byToken", "byReq", "byInit", "loose", "cssHost", "cssRegex",
-  "genMap", "genHigh", "genExc", "fnTable", "calls", "callHost", "callRegex", "war"];
+  "genMap", "genHigh", "genExc", "fnTable", "calls", "callHost", "callRegex", "war", "tarih"];
 i32(0x31474e45); i32(1);
 const headAt = pos;
 HEAD.forEach(() => i32(0));
@@ -338,6 +339,8 @@ const warRows = war.map((f) => {
 });
 align(); mark("war", pos);
 i32(warRows.length); warRows.forEach((r) => r.forEach(i32));
+
+mark("tarih", Math.floor(Date.now() / 60000));
 
 // Listelerin biçimi değişirse engelsiz sürüm çıkmasın: derleme burada dursun.
 if (recs.length < 5000 || anyDom.size + thirdDom.size < 30000 || cssHost.size < 10000 || fns.length < 50 || psl.length < 5000)

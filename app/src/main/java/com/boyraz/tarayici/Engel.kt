@@ -69,8 +69,11 @@ class Engel(b: ByteBuffer) {
     private val callRegex = head(16)
     private val war = head(17)
 
+    /** Listenin derlendiği an (1970'ten beri dakika); yenisini eskisinden ayırmak için. */
+    val tarih = head(18)
+
     init {
-        require(d.getInt(0) == 0x31474e45) { "engel.bin tanınmadı" }
+        require(d.getInt(0) == 0x31474e45 && d.getInt(4) == 1) { "engel.bin tanınmadı" }
     }
 
     // ------------------------------------------------ dosya okuma

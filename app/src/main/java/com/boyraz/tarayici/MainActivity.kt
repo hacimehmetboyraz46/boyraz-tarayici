@@ -211,6 +211,9 @@ class MainActivity : Activity() {
         if (isTv) {
             WebMotor.warmUp(this)
             home.postDelayed({ if (!stopped && !closed) (cur.m as? WebMotor)?.hazirla() }, 1500)
+            // Haftası dolduysa yeni reklam listesi iner; açılışı yavaşlatmasın diye bir dakika sonra.
+            val c = applicationContext
+            home.postDelayed({ Thread { Liste.yenile(c) }.apply { priority = Thread.MIN_PRIORITY }.start() }, 60_000)
         }
 
         // TV: telefondan gönderilen adresleri dinle.
@@ -1369,7 +1372,8 @@ class MainActivity : Activity() {
                 .setTitle(if (off) "Bu sitede engel kapalı" else "Reklam engeli açık")
                 .setMessage(
                     (if (off) "$h için reklam engeli kapalı. Açmak için aşağıdaki düğmeye bas.\n\n"
-                    else if (isTv) "Reklamlar ve takip kodları uBlock listeleriyle engelleniyor.\n\n" +
+                    else if (isTv) "Reklamlar ve takip kodları uBlock listeleriyle engelleniyor." +
+                        WebMotor.listeTarihi().let { if (it.isEmpty()) "" else " Liste tarihi: $it." } + "\n\n" +
                         "Bir sitede video ya da sayfa düzgün açılmazsa engeli sadece o site için kapatabilirsin."
                     else "uBlock Origin reklamları, Firefox izleyici koruması da takip kodlarını engelliyor.\n\n" +
                         "Bir sitede video ya da sayfa düzgün açılmazsa engeli sadece o site için kapatabilirsin.")

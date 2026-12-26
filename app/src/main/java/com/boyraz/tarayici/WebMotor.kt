@@ -34,8 +34,9 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
-import java.io.FileInputStream
-import java.nio.channels.FileChannel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -75,19 +76,26 @@ class WebMotor(private val act: Activity, private val priv: Boolean, private val
 
         @Volatile private var engel: Engel? = null
 
-        /** Kural dosyası belleğe açılmaz, diskten okunduğu gibi kullanılır. */
         private fun engel(ctx: Context): Engel? {
             engel?.let { return it }
             synchronized(this) {
                 engel?.let { return it }
-                return try {
-                    val fd = ctx.assets.openFd("engel/engel.bin")
-                    FileInputStream(fd.fileDescriptor).channel.use {
-                        Engel(it.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength))
-                    }.also { engel = it }
-                } catch (_: Exception) { null }
+                return Liste.ac(ctx)?.also { engel = it }
             }
         }
+
+        /** Arka planda yeni reklam listesi indi: açılacak sayfalar artık onu kullanır. */
+        fun listeDegisti(ctx: Context) {
+            val e = Liste.ac(ctx) ?: return
+            engel = e
+            cssOf.clear()
+            scriptOf.clear()
+        }
+
+        /** Kullanılan reklam listesinin tarihi ("26 Aralık 2026"); henüz yüklenmediyse boş. */
+        fun listeTarihi(): String = engel?.let {
+            SimpleDateFormat("d MMMM yyyy", Locale.forLanguageTag("tr")).format(Date(it.tarih * 60_000L))
+        } ?: ""
 
         private val cssOf = ConcurrentHashMap<String, String>()
         private val scriptOf = ConcurrentHashMap<String, String>()

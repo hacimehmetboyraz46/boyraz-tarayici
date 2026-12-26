@@ -1,0 +1,53 @@
+name: Reklam listesi
+
+# TV'lerin haftada bir kendiliğinden indirdiği güncel reklam listesi. Uygulama sürümü çıkarmaz;
+# hep aynı adreste durur: releases/download/liste/engel-1.bin
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["araclar/**", ".github/workflows/liste.yml"]
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: liste
+  cancel-in-progress: false
+
+jobs:
+  liste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Listeyi derle
+        run: bash araclar/kurallar.sh cikti
+
+      - name: Sıkıştır ve imzala
+        env:
+          IMZA_SIFRESI: ${{ secrets.IMZA_SIFRESI }}
+        run: bash araclar/paketle.sh cikti/engel.bin cikti/engel-1.bin
+
+      - name: Yayınla
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R: ${{ github.repository }}
+        run: |
+          # "Ön sürüm" işaretli: uygulamanın son sürüm denetimi ve indirme linkleri bunu görmez.
+          gh release view liste -R "$R" >/dev/null 2>&1 ||
+            gh release create liste -R "$R" --prerelease --latest=false --title "Reklam listesi" \
+              --notes "TV'lerin kendiliğinden indirdiği güncel reklam listesi. Elle kurulmaz."
+          gh release upload liste cikti/engel-1.bin -R "$R" --clobber
+
+      - name: Zamanlama kapanmasın
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # GitHub, 60 gün değişiklik olmayan depoda zamanlanmış işleri durdurur; bu çağrı süreyi başa alır.
+          gh api -X PUT "repos/${{ github.repository }}/actions/workflows/liste.yml/enable"

@@ -24,11 +24,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Reklam kuralları (TV motoru için güncel uBlock listeleri)
-        run: |
-          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/uBlockOrigin/uBOL-home /tmp/ubol
-          git -C /tmp/ubol sparse-checkout set chromium
-          curl -fsSL --retry 5 -o /tmp/psl.dat https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/thirdparties/publicsuffix.org/list/effective_tld_names.dat
-          PSL=/tmp/psl.dat node araclar/kurallar.mjs /tmp/ubol/chromium app/src/main/assets/engel
+        run: bash araclar/kurallar.sh app/src/main/assets/engel
 
       - name: APK derle
         env:
@@ -49,7 +45,8 @@ jobs:
       - name: Yenilikler listesi (son sürümden bu yana yapılan değişiklikler)
         id: notes
         run: |
-          PREV=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          # Yalnızca sürüm etiketleri (v47 gibi); "liste" etiketi reklam listesinindir (liste.yml).
+          PREV=$(git describe --tags --match 'v[0-9]*' --abbrev=0 2>/dev/null || true)
           if [ -n "$PREV" ]; then RANGE="$PREV..HEAD"; else RANGE="HEAD"; fi
           # "[iç]" ile başlayan ya da derleme düzeltmesi olan kayıtlar kullanıcıya gösterilmez.
           git log $RANGE --no-merges --pretty='%s' | grep -v -i -E '^\[iç\]|^derleme düzeltmesi' | sed 's/^/- /' | head -20 > notes.md || true

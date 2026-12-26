@@ -25,6 +25,7 @@ object Gecko {
     private var installing = false
 
     var testExt = "all"
+    var testEski = false
     fun log(s: String) = android.util.Log.i("BOYRAZ", s)
 
     fun runtime(ctx: Context): GeckoRuntime {
@@ -122,7 +123,7 @@ object Gecko {
             if (e != null) {
                 ready(e)
                 // Güncelleme denetimi günde bir: her açılışta yapınca açılış yavaşlıyordu.
-                if (updateDue(rt)) c.update(e).accept({ up -> if (up != null) ready(up) }, { })
+                if (updateDue(rt)) { log("ublock guncelleme basladi ${e.metaData.version}"); c.update(e).accept({ up -> log("ublock guncelleme bitti ${up?.metaData?.version}"); if (up != null) ready(up) }, { log("ublock guncelleme HATA $it") }) }
             } else {
                 install(c, 0)
             }
@@ -226,7 +227,7 @@ object Gecko {
         if (installing) return
         installing = true
         log("ubo install start")
-        c.install(UBO_XPI).accept({ e ->
+        c.install(if (testEski) "https://addons.mozilla.org/firefox/downloads/file/5316374/ublock_origin-1.77.4.xpi" else UBO_XPI).accept({ e ->
             log("ubo install done")
             installing = false
             if (e != null) ready(e)

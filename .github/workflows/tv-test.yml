@@ -6,7 +6,37 @@ permissions:
   contents: read
   actions: read
 jobs:
-  yol:
+  build:
+    name: "build ${{ matrix.motor }}"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { motor: [152, 162] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: |
+          mkdir -p liste
+          keytool -genkeypair -keystore /tmp/deneme.p12 -storetype PKCS12 -alias androiddebugkey -keyalg RSA -keysize 2048 -storepass android -dname CN=deneme -validity 999
+          bash araclar/kurallar.sh liste | head -5
+          P12=/tmp/deneme.p12 IMZA_SIFRESI=android bash araclar/paketle.sh liste/engel.bin liste/engel-1.bin
+          node -e 'const fs=require("fs"),b=fs.readFileSync("liste/engel.bin");b.writeInt32LE(29000000,8+4*18);fs.mkdirSync("app/src/main/assets/engel",{recursive:true});fs.writeFileSync("app/src/main/assets/engel/engel.bin",b)'
+      - uses: actions/upload-artifact@v4
+        with: { name: "liste-${{ matrix.motor }}", path: liste/engel-1.bin, retention-days: 3 }
+      - run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon "-Pmotor=${{ matrix.motor }}.+" assembleDebug
+          ls -la app/build/outputs/apk/debug
+          echo "ANAHTAR liste: $(openssl pkcs12 -in /tmp/deneme.p12 -passin pass:android -nokeys -clcerts 2>/dev/null | openssl x509 -pubkey -noout | openssl pkey -pubin -outform DER | sha256sum | cut -c1-16)"
+          echo "ANAHTAR apk: $($ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner verify --print-certs $(ls app/build/outputs/apk/debug/*x86_64*.apk) | grep -i 'public key SHA-256')"
+          echo "PAKET $(sha256sum liste/engel-1.bin | cut -c1-16)"
+          ls -la ~/.android ~/.config/.android 2>&1 | grep -i 'keystore\|:' ; echo "XDG=$XDG_CONFIG_HOME USERHOME=$ANDROID_USER_HOME"
+      - uses: actions/upload-artifact@v4
+        with: { name: "apk-${{ matrix.motor }}", path: app/build/outputs/apk/debug/*.apk, retention-days: 3 }
+  guncel:
+    needs: build
     name: "${{ matrix.no }}"
     runs-on: ubuntu-latest
     timeout-minutes: 18
@@ -14,16 +44,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { no: "liste 152 a", motor: 152, yol: liste }
-          - { no: "liste 152 b", motor: 152, yol: liste }
-          - { no: "liste 162", motor: 162, yol: liste }
-          - { no: "cikis 152 a", motor: 152, yol: cikis }
-          - { no: "cikis 152 b", motor: 152, yol: cikis }
-          - { no: "cikis 162", motor: 162, yol: cikis }
+          - { no: "guncel 152 a", motor: 152 }
+          - { no: "guncel 152 b", motor: 152 }
+          - { no: "guncel 162", motor: 162 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { pattern: "apk-*", path: apk, run-id: 51938358853, github-token: "${{ github.token }}" }
+        with: { pattern: "apk-*", path: apk }
       - run: |
           ls apk/*
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -37,4 +64,4 @@ jobs:
           ram-size: 4096M
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: EXT="${{ matrix.yol }}" bash test/run.sh yol "$(ls apk/apk-${{ matrix.motor }}/*x86_64*.apk)" 0
+          script: EXT=all bash test/run.sh guncel "$(ls apk/apk-${{ matrix.motor }}/*x86_64*.apk)" 0

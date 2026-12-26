@@ -163,6 +163,7 @@ class MainActivity : Activity() {
         isTv = ui.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
             packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) || intent.getBooleanExtra("tv", false)
         Gecko.testExt = intent.getStringExtra("ext") ?: "all"
+        Gecko.testEski = intent.getBooleanExtra("eski", false)
         Gecko.log("onCreate tv=$isTv")
         setContentView(R.layout.activity_main)
         cursorMode = getSharedPreferences("app", MODE_PRIVATE).getBoolean("cursorMode", false)

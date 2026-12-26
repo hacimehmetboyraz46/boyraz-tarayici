@@ -1,7 +1,7 @@
 #!/bin/bash
 which convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null 2>&1
 # $1=senaryo (hiz|kumanda|youtube|telefon)  $2=apk  $3=işlemci kotası (yüzde, 0=sınırsız)
-SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|motorlar|yol) TV=false;; esac; EXT=${EXT:-all}
+SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|motorlar|yol|guncel) TV=false;; esac; EXT=${EXT:-all}
 adb wait-for-device; adb shell cat /proc/meminfo | head -3
 adb install -r -g "$APK" || exit 1
 adb shell settings put secure immersive_mode_confirmations confirmed; adb logcat -G 16M; adb logcat -c
@@ -106,6 +106,19 @@ eskitv)
     go $u; sleep 20; echo "=== biz-$n"; shot biz-$n; tum
     adb logcat -c; adb shell am start -n org.chromium.webview_shell/.WebViewBrowserActivity -a android.intent.action.VIEW -d $u | tail -1; sleep 20; echo "=== duz-$n"; shot duz-$n; tum 8
   done ;;
+guncel)
+  olc(){ adb logcat -d -v time -s BOYRAZ:I | tr -d '\r' | grep -E 'olcum|ublock|extra inst|pageStart|pageStop' | sed 's/^[0-9-]* //; s/\.[0-9]* I.BOYRAZ *([ 0-9]*)//' | cut -c1-420 | tail -${1:-12}; }
+  read W H < <(adb shell wm size | tail -1 | tr -d '\r' | sed 's/.*: //; s/x/ /'); echo "ekran $W x $H"
+  dok(){ adb shell input tap $((W*$1/1000)) $((H*$2/1000)); }
+  oynat(){ adb logcat -d -s BOYRAZ:I | grep olcum | tail -1 | grep -q '"p":false' || dok 500 252; }
+  bak(){ echo "=== $1"; shot $1; olc ${2:-14}; }
+  U="https://m.youtube.com/watch?v=dQw4w9WgXcQ"
+  adb shell am start -W -n $PKG/.MainActivity --es ext all --ez eski true | grep TotalTime; for i in $(seq 1 40); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -q 'ublock ready' && break; done; sleep 20; echo "=== 0"; olc 6
+  go "$U"; sleep 11; oynat; sleep 16; bak 1-eski-ublock
+  adb shell am force-stop $PKG; sleep 2; go "$U"; sleep 12; shot 2-guncellenirken-0; oynat; sleep 26; bak 2-guncellenirken 20
+  go "$U"; sleep 11; oynat; sleep 16; bak 3-sonra
+  adb shell am force-stop $PKG; sleep 2; go "$U"; sleep 12; oynat; sleep 18; bak 4-yeniden-acilis
+  adb logcat -b crash -d | cut -c1-200 | head -20 ;;
 yol)
   olc(){ adb logcat -d -v time -s BOYRAZ:I | tr -d '\r' | grep -E 'olcum|basladi|pageStart|pageStop|"play"|"pause"' | sed 's/^[0-9-]* //; s/\.[0-9]* I.BOYRAZ *([ 0-9]*)//' | cut -c1-420 | tail -${1:-8}; }
   read W H < <(adb shell wm size | tail -1 | tr -d '\r' | sed 's/.*: //; s/x/ /'); echo "ekran $W x $H"

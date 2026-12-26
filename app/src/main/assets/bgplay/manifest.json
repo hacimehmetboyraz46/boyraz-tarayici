@@ -1,13 +1,24 @@
 {
   "manifest_version": 2,
   "name": "Boyraz arka planda oynatma",
-  "version": "2.3",
+  "version": "2.4",
   "browser_specific_settings": {
     "gecko": {
       "id": "bgplay@boyraz.tarayici"
     }
   },
   "content_scripts": [
+    {
+      "matches": [
+        "*://m.youtube.com/*"
+      ],
+      "js": [
+        "yt.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false,
+      "world": "MAIN"
+    },
     {
       "matches": [
         "<all_urls>"

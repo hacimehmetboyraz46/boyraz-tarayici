@@ -1,0 +1,151 @@
+// Telefon YouTube'u (m.youtube.com): reklam engellenince sunucu video yerine "12 saniye bekle" komutu gönderiyor
+// ve video 0:00'da dönüp duruyor. O komut gelince video, reklam planı istemeyen bir istekle yeniden yüklenir.
+// Komut gelmezse hiçbir şeye dokunulmaz. (uBlock aynı işi yalnızca www.youtube.com için yapıyor.)
+// Sayfanın kendi dünyasında çalışır (manifest: world MAIN); eklenti yetkisi yoktur.
+(() => {
+  const ISTEK = "eAFgAQ";             // reklam planı içermeyen oynatma isteği
+  const ISARET = "byzYtOlmadi";       // yeniden yükleme tutmadı ("kimlik|zaman"): bir süre YouTube'un kendi haline bırak
+  const ARA = 600000;                 // tutmadıysa 10 dakika hiçbir videoda deneme, boşuna bekletme
+  const EN_AZ = 1500;                 // bundan kısa beklemeler olağan akış denetimidir, karışma
+  let bekleBitis = 0;                 // sunucunun istediği bekleme ne zaman bitiyor
+  let onarilan = "", onarimZamani = 0, medyaGeldi = true, saat = 0;
+  let hizli = null;                   // yeniden yükleme isteği yolda olan videonun kimliği
+
+  const oynatici = () => document.getElementById("movie_player");
+  const kimlik = (mp) => { try { return mp.getVideoData().video_id || ""; } catch (e) { return ""; } };
+  const oku = (k) => { try { return sessionStorage.getItem(k); } catch (e) { return null; } };
+  const yaz = (k, v) => { try { sessionStorage.setItem(k, v); return true; } catch (e) { return false; } };
+  const tutmadi = () => { const [id, z] = (oku(ISARET) || "|0").split("|"); return Date.now() - z < ARA ? id : ""; };
+
+  // Sunucu yanıtı parça parça gelir: [tür][boy][içerik]. 35 = sonraki istek kuralı (4. alan: bekleme, ms), 21 = video.
+  function bekleme(b) {
+    let i = 0, ms = 0;
+    const sayi = () => {
+      const x = b[i];
+      let r, n;
+      if (x < 128) { r = x; n = 1; }
+      else if (x < 192) { r = (x & 63) + 64 * b[i + 1]; n = 2; }
+      else if (x < 224) { r = (x & 31) + 32 * (b[i + 1] + 256 * b[i + 2]); n = 3; }
+      else if (x < 240) { r = (x & 15) + 16 * (b[i + 1] + 256 * (b[i + 2] + 256 * b[i + 3])); n = 4; }
+      else { r = b[i + 1] + 256 * (b[i + 2] + 256 * (b[i + 3] + 256 * b[i + 4])); n = 5; }
+      i += n;
+      return r;
+    };
+    while (i < b.length) {
+      const tur = sayi(), boy = sayi(), son = i + boy;
+      if (tur === 21) return -1;
+      if (tur === 35) {
+        let j = i;
+        const v = () => { let r = 0, c = 1, x; do { x = b[j++]; r += (x & 127) * c; c *= 128; } while (x & 128 && j < son); return r; };
+        while (j < son) {
+          const e = v(), alan = Math.floor(e / 8), bicim = e % 8;
+          if (bicim === 0) { const d = v(); if (alan === 4) ms = d; }
+          else if (bicim === 2) { const u = v(); j += u; }
+          else if (bicim === 5) j += 4;
+          else if (bicim === 1) j += 8;
+          else break;
+        }
+      }
+      if (!(boy >= 0)) break;
+      i = son;
+    }
+    return ms;
+  }
+
+  function medya() {
+    medyaGeldi = true;
+    bekleBitis = 0;
+    hizli = null;
+    clearTimeout(saat);
+  }
+
+  function olmadi(id) {
+    clearTimeout(saat);
+    hizli = null;
+    // Kullanıcı bu arada başka videoya ya da sayfaya geçtiyse onu bozma.
+    if (medyaGeldi || !id || tutmadi() || kimlik(oynatici()) !== id || location.pathname !== "/watch") return;
+    // Eski haline dön: sayfa yenilenince karışmayız, video YouTube'un beklemesinden sonra kendisi başlar.
+    if (yaz(ISARET, id + "|" + Date.now())) location.reload();
+  }
+
+  function onar() {
+    if (Date.now() >= bekleBitis || location.pathname !== "/watch" || tutmadi()) return;
+    const mp = oynatici(), v = mp && mp.querySelector("video");
+    if (!v || typeof mp.loadVideoById !== "function") return;
+    // Kullanıcı oynatmadıysa ya da video zaten akıyorsa karışma; engel kapalıysa reklam oynar, ona da dokunma.
+    if (v.paused || v.readyState >= 3 || mp.classList.contains("ad-showing")) return;
+    const id = kimlik(mp);
+    if (!id) return;
+    if (id === onarilan && Date.now() - onarimZamani < 60000) return;
+    let yer = 0;
+    try { if (mp.getVideoData().isLive) return; yer = mp.getCurrentTime() || 0; } catch (e) {}
+    onarilan = id;
+    onarimZamani = Date.now();
+    bekleBitis = 0;
+    medyaGeldi = false;
+    hizli = id;
+    clearTimeout(saat);
+    saat = setTimeout(() => olmadi(id), 15000);
+    mp.loadVideoById(id, yer);
+  }
+
+  JSON.stringify = new Proxy(JSON.stringify, {
+    apply(f, t, a) {
+      try {
+        const o = a[0];
+        if (hizli && o && typeof o === "object" && o.context && o.context.client) {
+          const p = o.playerRequest || o;
+          if (p.videoId === hizli && p.playbackContext) {
+            const y = Object.assign({}, p, { params: ISTEK });
+            a = [o.playerRequest ? Object.assign({}, o, { playerRequest: y }) : y].concat(Array.prototype.slice.call(a, 1));
+          }
+        }
+      } catch (e) {}
+      return Reflect.apply(f, t, a);
+    },
+  });
+
+  async function izle(y) {
+    // Yalnızca ilk parçalara bakılır; video verisi başlayınca okuma bırakılır.
+    const r = y.clone().body.getReader();
+    let b = new Uint8Array(0);
+    for (;;) {
+      const { done, value } = await r.read();
+      if (value) { const n = new Uint8Array(b.length + value.length); n.set(b); n.set(value, b.length); b = n; }
+      if (done || b.length > 4096) break;
+    }
+    r.cancel().catch(() => {});
+    const ms = b.length > 4096 ? -1 : bekleme(b);
+    if (ms < 0) return medya();
+    if (ms < EN_AZ) return;
+    clearTimeout(saat); // yeniden yüklenen video da bekletiliyorsa süresi dolunca kendisi başlar
+    bekleBitis = Date.now() + ms;
+    onar();
+  }
+
+  window.fetch = new Proxy(window.fetch, {
+    apply(f, t, a) {
+      const s = Reflect.apply(f, t, a);
+      try {
+        const u = String((a[0] && a[0].url) || a[0]);
+        if (/\.googlevideo\.com\/videoplayback/.test(u)) {
+          s.then((y) => { if (y.ok && y.body) return izle(y); }).catch(() => {});
+        } else if (hizli && /\/youtubei\/v1\/player/.test(u)) {
+          const id = hizli;
+          s.then((y) => { if (!y.ok && hizli === id) olmadi(id); }, () => {});
+        }
+      } catch (e) {}
+      return s;
+    },
+  });
+
+  // Bekleme komutu, kullanıcı oynata basmadan önce gelmiş olabilir.
+  for (const o of ["play", "waiting"]) document.addEventListener(o, () => { if (bekleBitis) setTimeout(onar, 50); }, true);
+
+  // Yeniden yükleme tutmadığı için sayfa yenilendiyse videoyu kullanıcı adına başlat.
+  addEventListener("load", () => {
+    const id = tutmadi();
+    if (!id || new URLSearchParams(location.search).get("v") !== id) return;
+    setTimeout(() => { try { oynatici().playVideo(); } catch (e) {} }, 500);
+  });
+})();

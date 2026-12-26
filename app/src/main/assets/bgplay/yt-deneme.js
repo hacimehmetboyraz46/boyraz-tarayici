@@ -9,8 +9,22 @@
     oaeb: (p) => { p.params = "oAEBogYBLg"; },
     eafg: (p) => { p.params = "eAFgAQ"; },
     noad: (p) => { p.playbackContext.contentPlaybackContext.isInlinePlaybackNoAd = true; },
+    adunit: (p, c) => { c.clientScreen = "ADUNIT"; },
+    sade: () => {},
+    yok: null,
   }[bv];
-  let n = 0;
+  let n = 0, acik = false, yuklendi = 0;
+  // Sunucu video yerine "bekle" derse videoyu seçilen aday istekle bir kez yeniden yükle.
+  function bekleGeldi(ms) {
+    L("BEKLE " + ms + " ms, zaman " + Math.round(performance.now()));
+    if (!cfg || yuklendi) return;
+    yuklendi++; acik = true;
+    const mp = document.getElementById("movie_player");
+    if (!mp || !mp.loadVideoById) { L("oynatici yok " + !!mp); return; }
+    const id = mp.getVideoData && mp.getVideoData().video_id, t = mp.getCurrentTime && mp.getCurrentTime();
+    L("yeniden yukle " + id + " " + t);
+    try { mp.loadVideoById(id, t || 0); } catch (e) { L("yukleme HATA " + e); }
+  }
   JSON.stringify = new Proxy(S, { apply(f, t, a) {
     try {
       const o = a[0];
@@ -19,7 +33,7 @@
         if (p.playbackContext && p.playbackContext.contentPlaybackContext) {
           if (n++ < 6) L("istek " + (o.playerRequest ? "watch" : "player") + " " + o.context.client.clientName + " ekran=" + o.context.client.clientScreen + " params=" + p.params +
             " attest=" + !!(p.attestationRequest || o.attestationRequest) + " ust=" + Object.keys(o).join(",") + " ic=" + Object.keys(p).join(",") + " cpc=" + Object.keys(p.playbackContext.contentPlaybackContext).join(","));
-          if (cfg) cfg(p, o.context.client);
+          if (cfg && acik) cfg(p, o.context.client);
         }
       }
     } catch (e) { L("hata " + e); }
@@ -27,7 +41,7 @@
   } });
   // Video sunucusunun yanıtındaki parça türleri (35 = sonraki istek kuralı, 44 = hata, 58 = koruma durumu)
   function oku(ab) {
-    const b = new Uint8Array(ab); let i = 0; const out = [];
+    const b = new Uint8Array(ab); let i = 0, bek = 0, medya = false; const out = [];
     const vi = () => {
       const x = b[i];
       if (x < 128) { i += 1; return x; }
@@ -40,15 +54,21 @@
       const tip = vi(), boy = vi();
       let ek = "";
       if (tip === 35 || tip === 44 || tip === 58) ek = "[" + Array.from(b.slice(i, i + 24)).map((x) => x.toString(16).padStart(2, "0")).join("") + "]";
+      if (tip === 35 && boy && b[i] === 0x20) { let v = 0, c = 0, j = i + 1; do { v += (b[j] & 127) * 2 ** c; c += 7; } while (b[j++] & 128); bek = v; }
+      if (tip === 21) medya = true;
       out.push(tip + ":" + boy + ek); i += boy;
     }
+    if (bek > 1000 && !medya) bekleGeldi(bek);
     return out.join(" ");
   }
   let g = 0;
+  const F0 = window.fetch;
+  addEventListener("load", () => { const mp = document.getElementById("movie_player"); L("oynatici " + !!mp + " load=" + !!(mp && mp.loadVideoById) + " cue=" + !!(mp && mp.cueVideoById)); });
   const F = window.fetch;
   window.fetch = new Proxy(F, { apply(f, t, a) {
     const u = String((a[0] && a[0].url) || a[0]);
     const r = Reflect.apply(f, t, a);
+    if (/youtubei\/v1\/(player|get_watch)/.test(u)) r.then((y) => { L("api " + u.replace(/.*v1\//, "").slice(0, 20) + " " + y.status); y.clone().text().then((x) => L("api yanit " + (x.match(/"playabilityStatus":\s*\{\s*"status":\s*"[A-Z_]+"/) || [""])[0].slice(-20) + " reklam=" + /adPlacements|adSlots/.test(x) + " noads=" + /no_ads/.test(x))); }).catch(() => 0);
     if (/googlevideo\.com\/videoplayback/.test(u) && g++ < 14) {
       const t0 = performance.now(), k = g;
       L("parca" + k + " istendi " + Math.round(t0) + " sabr=" + /sabr=1/.test(u));

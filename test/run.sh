@@ -15,7 +15,7 @@ shot(){ # görüntü günlüğe küçük resim olarak yazılır
 logs(){ adb logcat -d -v time -s BOYRAZ:I chromium:E AndroidRuntime:E | tr -d '\r' | cut -c1-240 | grep -v 'favicon' | head -${1:-60}
   adb logcat -d -v time | grep -E 'am_kill|Killing .*boyraz|ANR in|Fatal signal' | cut -c1-200 | head -5; }
 key(){ for k in "$@"; do adb shell input keyevent $k; sleep 0.7; done; }
-go(){ adb logcat -c; adb shell am start -W -n $PKG/.MainActivity -a android.intent.action.VIEW -d "$1" --ez tv $TV --es ext $EXT | grep -E 'TotalTime|Error'; }
+go(){ adb logcat -c; adb shell am start -W -n $PKG/.MainActivity -a android.intent.action.VIEW -d "'$1'" --ez tv $TV --es ext $EXT | grep -E 'TotalTime|Error'; }
 wait_page(){ for i in $(seq 1 $(( $1 * 2 ))); do sleep 0.5; adb logcat -d -s BOYRAZ:I | tr -d '\r' | sed -n '/\(basladi\|pageStart\) http/,$p' | grep -q 'pageStop ok=true' && break; done; }
 visit(){ echo "=== $1 $2 cpu=$CPU"; T0=$(date +%s%N); go "$2"; wait_page $3; echo "süre: $(( ($(date +%s%N) - T0)/100000000 )) x0.1 sn"; sleep ${4:-4}; shot $1; logs ${5:-40}; adb shell cat /proc/meminfo | grep MemAvail; }
 step(){ echo "=== $1"; sleep ${2:-3}; shot $1; logs ${3:-30}; adb logcat -c; }
@@ -107,7 +107,7 @@ eskitv)
     adb logcat -c; adb shell am start -n org.chromium.webview_shell/.WebViewBrowserActivity -a android.intent.action.VIEW -d $u | tail -1; sleep 20; echo "=== duz-$n"; shot duz-$n; tum 8
   done ;;
 care)
-  olc(){ adb logcat -d -v time | tr -d '\r' | grep -E 'BYZ |olay.*(play|error)|ublock ready' | sed 's/^[0-9-]* //; s/^\([0-9:.]*\) [A-Z]\/[A-Za-z]* *([ 0-9]*)/\1/' | cut -c1-560 | head -${1:-26}; }
+  olc(){ adb logcat -d -v time | tr -d '\r' | grep -E 'BYZ |olay.*(playing|error)' | sed 's/^[0-9-]* //; s/^\([0-9:.]*\) [A-Z]\/[A-Za-z]* *([ 0-9]*)/\1/' | cut -c1-560 | head -${1:-26}; }
   read W H < <(adb shell wm size | tail -1 | tr -d '\r' | sed 's/.*: //; s/x/ /'); echo "ekran $W x $H"
   dok(){ adb shell input tap $((W*$1/1000)) $((H*$2/1000)); }
   adb shell am start -W -n $PKG/.MainActivity --es ext $EXT | grep TotalTime

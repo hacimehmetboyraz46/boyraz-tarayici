@@ -11,12 +11,13 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix: { motor: [152, 162] }
+      matrix: { motor: [162] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
+        with: { cache-read-only: false }
       - run: |
           mkdir -p liste
           keytool -genkeypair -keystore /tmp/deneme.p12 -storetype PKCS12 -alias androiddebugkey -keyalg RSA -keysize 2048 -storepass android -dname CN=deneme -validity 999
@@ -44,10 +45,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { no: "care 162 all a", motor: 162, ek: all, sira: "yok yok channel channel yok oaeb oaeb eafg eafg noad noad yok" }
-          - { no: "care 162 all b", motor: 162, ek: all, sira: "yok yok eafg eafg yok noad noad oaeb oaeb channel channel yok" }
-          - { no: "care 152 all", motor: 152, ek: all, sira: "yok yok channel channel yok oaeb oaeb eafg eafg noad noad yok" }
-          - { no: "care 162 bg", motor: 162, ek: bg, sira: "yok yok yok yok yok yok" }
+          - { no: "care a", motor: 162, ek: all, sira: "yok yok sade channel oaeb eafg noad adunit yok channel oaeb" }
+          - { no: "care b", motor: 162, ek: all, sira: "yok yok adunit noad eafg oaeb channel sade yok eafg noad" }
+          - { no: "care c", motor: 162, ek: all, sira: "yok yok channel channel eafg eafg oaeb oaeb yok adunit noad" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

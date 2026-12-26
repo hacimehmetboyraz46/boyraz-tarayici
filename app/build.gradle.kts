@@ -7,7 +7,7 @@ val runNumber = 9999
 
 android {
     namespace = "com.boyraz.tarayici"
-    compileSdk = (findProperty("sdk")?.toString() ?: "36").toInt()
+    compileSdk = (findProperty("sdk")?.toString() ?: "37").toInt()
 
     defaultConfig {
         applicationId = "com.boyraz.tarayici"

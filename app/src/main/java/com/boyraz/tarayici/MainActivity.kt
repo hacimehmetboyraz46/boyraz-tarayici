@@ -773,6 +773,16 @@ class MainActivity : Activity() {
     /** Sayfadaki video/ses oynayınca ya da durunca yardımcı eklentiden gelen haber. */
     private var pagePlaying = false
 
+    /** Açık kalkan penceresi: sayfadaki takılan videonun durumu gelince yazısına eklenir. */
+    private var kalkanDurum: ((String) -> Unit)? = null
+
+    /** Video takıldıysa sebebini aramaya yarayan kısa satır; sorun yoksa boş. */
+    private fun videoDurumu(o: JSONObject): String {
+        if (!o.optBoolean("var") || (!o.optBoolean("bekliyor") && o.optInt("hata") == 0)) return ""
+        return "Video bekliyor: " + clock(o.optDouble("cur")) + " / " + clock(o.optDouble("dur")) +
+            " (kod ${o.optInt("hazir")}-${o.optInt("ag")}-${o.optInt("hata")}-${o.optInt("parca")})"
+    }
+
     /** Instagram sayfasındaki yardımcıdan gelen yanıtı bekleyen iş. */
     private var igWaiting: ((JSONObject) -> Unit)? = null
 
@@ -780,6 +790,7 @@ class MainActivity : Activity() {
         override fun onPortMessage(message: Any, port: WebExtension.Port) {
             val o = message as? JSONObject ?: return
             if (o.optString("t") == "vidres") { onVideoResult(o); return }
+            if (o.optString("t") == "durum") { kalkanDurum?.invoke(videoDurumu(o)); return }
             if (o.optString("t") != "igres") return
             val cb = igWaiting ?: return
             igWaiting = null
@@ -1391,7 +1402,16 @@ class MainActivity : Activity() {
                     toggleExemption()
                 }
             }
-            b.show()
+            val d = b.show()
+            if (!isTv) {
+                val yazi = d.findViewById<TextView>(android.R.id.message)
+                val surum = "Motor: Firefox " + org.mozilla.geckoview.BuildConfig.MOZILLA_VERSION.substringBefore('.') +
+                    (Gecko.ublock?.metaData?.version?.let { ", uBlock $it" } ?: ", uBlock henüz kurulmadı")
+                yazi?.append("\n\n" + surum)
+                kalkanDurum = { if (it.isNotEmpty()) yazi?.append("\n" + it) }
+                d.setOnDismissListener { kalkanDurum = null }
+                motor.post(JSONObject().put("t", "vid").put("a", "durum"))
+            }
         }
         urlBar.setOnEditorActionListener { v, id, ev ->
             if (id == EditorInfo.IME_ACTION_GO || (ev != null && ev.keyCode == KeyEvent.KEYCODE_ENTER && ev.action == KeyEvent.ACTION_DOWN)) {

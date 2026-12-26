@@ -5,6 +5,8 @@
 (() => {
   const ISTEK = "eAFgAQ";             // reklam planı içermeyen oynatma isteği
   const ISARET = "byzYtOlmadi";       // yeniden yükleme tutmadı ("kimlik|zaman"): bir süre YouTube'un kendi haline bırak
+  const NOBET = "byzYtTakildi";       // başında takılan video için sayfa yenilendi ("kimlik|zaman")
+  const TAKILMA = 30000;              // hiç veri gelmeden bu kadar 0:00'da kalan video takılmış sayılır
   const ARA = 600000;                 // tutmadıysa 10 dakika hiçbir videoda deneme, boşuna bekletme
   const EN_AZ = 1500;                 // bundan kısa beklemeler olağan akış denetimidir, karışma
   let bekleBitis = 0;                 // sunucunun istediği bekleme ne zaman bitiyor
@@ -15,7 +17,8 @@
   const kimlik = (mp) => { try { return mp.getVideoData().video_id || ""; } catch (e) { return ""; } };
   const oku = (k) => { try { return sessionStorage.getItem(k); } catch (e) { return null; } };
   const yaz = (k, v) => { try { sessionStorage.setItem(k, v); return true; } catch (e) { return false; } };
-  const tutmadi = () => { const [id, z] = (oku(ISARET) || "|0").split("|"); return Date.now() - z < ARA ? id : ""; };
+  const taze = (k) => { const [id, z] = (oku(k) || "|0").split("|"); return Date.now() - z < ARA ? id : ""; };
+  const tutmadi = () => taze(ISARET);
 
   // Sunucu yanıtı parça parça gelir: [tür][boy][içerik]. 35 = sonraki istek kuralı (4. alan: bekleme, ms), 21 = video.
   function bekleme(b) {
@@ -135,7 +138,10 @@
           s.then((y) => { if (y.ok && y.body) return izle(y); }).catch(() => {});
         } else if (hizli && /\/youtubei\/v1\/player/.test(u)) {
           const id = hizli;
-          s.then((y) => { console.log('BYZ oynatma istegi ' + y.status); if (!y.ok && hizli === id) olmadi(id); }, () => {});
+          s.then(async (y) => {
+            const olur = y.ok && /"playabilityStatus"\s*:\s*\{\s*"status"\s*:\s*"OK"/.test(await y.clone().text());
+            console.log('BYZ oynatma istegi ' + y.status + ' olur=' + olur); if (!olur && hizli === id) olmadi(id);
+          }).catch(() => {});
         }
       } catch (e) {}
       return s;
@@ -145,10 +151,22 @@
   // Bekleme komutu, kullanıcı oynata basmadan önce gelmiş olabilir.
   for (const o of ["play", "waiting"]) document.addEventListener(o, () => { if (bekleBitis) setTimeout(onar, 50); }, true);
 
-  // Yeniden yükleme tutmadığı için sayfa yenilendiyse videoyu kullanıcı adına başlat.
+  // Nöbetçi: oynatılan video hiç veri gelmeden 0:00'da takılı kalırsa sayfayı bir kez yenile; kullanıcı dakikalarca beklemesin.
+  let takilan = "", takildi = 0;
+  setInterval(() => {
+    const mp = location.pathname === "/watch" && oynatici(), v = mp && mp.querySelector("video"), id = mp ? kimlik(mp) : "";
+    const takili = v && id && !document.hidden && navigator.onLine && !v.paused && v.readyState < 3 && v.currentTime < 1 &&
+      !v.buffered.length && !mp.classList.contains("ad-showing");
+    if (!takili) { takilan = ""; return; }
+    if (takilan !== id) { takilan = id; takildi = Date.now(); return; }
+    if (Date.now() - takildi < TAKILMA || taze(NOBET) === id) return;
+    console.log('BYZ nobetci yeniledi ' + id); if (yaz(NOBET, id + "|" + Date.now())) location.reload();
+  }, 2000);
+
+  // Sayfayı biz yenilediysek videoyu kullanıcı adına başlat.
   addEventListener("load", () => {
-    const id = tutmadi();
-    if (!id || new URLSearchParams(location.search).get("v") !== id) return;
+    const id = new URLSearchParams(location.search).get("v");
+    if (!id || (id !== tutmadi() && id !== taze(NOBET))) return;
     setTimeout(() => { try { oynatici().playVideo(); } catch (e) {} }, 500);
   });
 })();
@@ -158,7 +176,7 @@
   const n = +(new URLSearchParams(location.search).get("ileri") || 0); if (!n) return;
   setTimeout(() => {
     const su = new URLSearchParams(location.search).get("v");
-    const a = [...document.querySelectorAll('a[href*="/watch?v="][href*="list="]')].find((x) => new URL(x.href).searchParams.get("v") !== su);
+    const a = [...document.querySelectorAll('a[href*="/watch?v="][href*="list="]')].find((x) => new URL(x.href).searchParams.get("v") === "dQw4w9WgXcQ"); if (su !== "dQw4w9WgXcQ") sessionStorage.removeItem("byzYtOlmadi");
     console.log("BYZ ileri " + (a ? a.href.slice(0, 90) : "yok") + " an " + Math.round(performance.now())); if (a) a.click();
   }, n * 1000);
 })();

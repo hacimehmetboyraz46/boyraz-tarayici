@@ -111,9 +111,9 @@ ileri)
   read W H < <(adb shell wm size | tail -1 | tr -d '\r' | sed 's/.*: //; s/x/ /'); echo "ekran $W x $H"
   dok(){ adb shell input tap $((W*$1/1000)) $((H*$2/1000)); }
   adb shell am start -W -n $PKG/.MainActivity --es ext $EXT | grep TotalTime; for i in $(seq 1 40); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -q 'ublock ready' && break; done; sleep 18
-  for k in 1 2 3; do
-    go "https://m.youtube.com/watch?v=dQw4w9WgXcQ&list=RDdQw4w9WgXcQ&start_radio=1&ileri=32&n=$k"; sleep 9; adb logcat -d -s BOYRAZ:I | grep olcum | tail -1 | grep -q '"p":false' || dok 500 252
-    sleep 18; shot $k-ilk; sleep 26; shot $k-siradaki; echo "=== $k"; olc 46
+  for k in 1 2 3 4; do
+    go "https://m.youtube.com/watch?v=yPYZpwSpKmA&list=RDdQw4w9WgXcQ&ileri=20&n=$k"; sleep 9; adb logcat -d -s BOYRAZ:I | grep olcum | tail -1 | grep -q '"p":false' || dok 500 252
+    sleep 8; shot $k-ilk; sleep 28; shot $k-siradaki; echo "=== $k"; olc 46
   done
   adb logcat -b crash -d | cut -c1-200 | head -20 ;;
 care)

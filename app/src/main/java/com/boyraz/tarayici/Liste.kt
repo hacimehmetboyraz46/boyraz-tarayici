@@ -3,6 +3,7 @@ package com.boyraz.tarayici
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Process
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -60,6 +61,7 @@ object Liste {
     fun yenile(ctx: Context) {
         // İnerken kilit tutulmaz: o sırada açılan sayfa eldeki listeyi beklemeden kullanır.
         if (!iniyor.compareAndSet(false, true)) return
+        Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) // açılan sayfayı yavaşlatmasın
         try { yenileSimdi(ctx) } finally { iniyor.set(false) }
     }
 

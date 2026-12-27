@@ -110,7 +110,7 @@ kendi)
   bas(){ for n in 1 2 3; do adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; XY=$(adb shell cat /sdcard/u.xml 2>/dev/null | tr '>' '\n' | grep -m1 -E "(text|content-desc|resource-id)=\"[^\"]*$1" | grep -oE 'bounds="[^"]*"' | tr -c '0-9' ' '); [ -n "$XY" ] && break; sleep 1; done
     read a b c e <<< "$XY"; [ -z "$e" ] && { echo "   bulunamadi: $1"; return 1; }; adb shell input tap $((a+(c-a)*${2:-50}/100)) $(((b+e)/2)); echo "   basildi: $1 ($a $b $c $e)"; }
   read W H < <(adb shell wm size | tail -1 | tr -d '\r' | sed 's/.*: //; s/x/ /'); echo "ekran $W x $H surum=$EXT"
-  UIDN=$(adb shell dumpsys package $PKG | grep -m1 -oE 'userId=[0-9]+' | cut -d= -f2)
+  UIDN=$(adb shell dumpsys package $PKG | grep -m1 -oE '(userId|appId|uid)=[0-9]+' | cut -d= -f2); echo "uid $UIDN"
   ses(){ adb shell dumpsys audio | tr -d '\r' | grep 'AudioPlaybackConfiguration' | grep 'state:started' | grep -c "u/pid:$UIDN/"; }
   izle(){ # $1 ad, $2 saniye: arkada her 2 sn'de bir çalan ses var mı
     L=""; for i in $(seq 1 $(($2/2))); do L="$L$(ses)"; sleep 1.6; done; echo "=== $1 ses: $L"
@@ -123,7 +123,7 @@ kendi)
   caldir 11; key 3; izle "calarken cikis (surmeli)" 16
   adb logcat -c; adb shell cmd media_session dispatch pause; sleep 3; echo "   duraklatildi: $(ses)"; arama; izle "duraklatilmisken arama (susmali)" 16
   adb logcat -c; adb shell cmd media_session dispatch play; sleep 3; echo "   yeniden oynat: $(ses)"; adb logcat -c; arama; izle "calarken arama (surmeli)" 14; shot 1-arama
-  ac; caldir 12; key 3; sleep 2; adb logcat -c; adb shell cmd statusbar expand-notifications; sleep 3; shot 2-bildirim; bas "Kapat"; sleep 2; adb shell cmd statusbar collapse; echo "   kapatildi: $(ses)"; arama; izle "Kapat sonrasi arama (susmali)" 24
+  ac; caldir 12; key 3; sleep 2; adb logcat -c; adb shell cmd media_session dispatch stop; sleep 2; echo "   kapatildi: $(ses)"; arama; izle "Kapat sonrasi arama (susmali)" 24
   ac; caldir 13; adb shell cmd media_session dispatch pause; sleep 2; key 3; sleep 2; adb logcat -c; adb shell cmd media_session dispatch play; izle "durmusken cikis, kulakliktan oynat (calmali)" 10
   ac; caldir 14; adb logcat -c; ID=$(adb shell am stack list 2>/dev/null | tr -d '\r' | grep -oE 'taskId=[0-9]+: com.boyraz[^ ]*' | grep -oE '[0-9]+' | head -1); echo "   gorev $ID"; adb shell am stack remove $ID; izle "calarken son uygulamalardan silme (susmali)" 36
   adb shell am start -W -n $PKG/.MainActivity --es ext $EXT | grep TotalTime; sleep 6; key 3; izle "yeni acilis, hemen cikis (susmali)" 36
@@ -140,7 +140,6 @@ mz|mztv)
   UST=48; [ $SEN = mztv ] && UST=88; SEKME='ytmusic-player-page tp-yt-paper-tab, ytmusic-player-page [role=tab]'; KUTU='ytmusic-two-row-item-renderer a.image-wrapper, ytmusic-two-row-item-renderer a'; CUBUK='ytmusic-player-bar .middle-controls'
   adb shell am start -W -n $PKG/.MainActivity --ez tv $TV --es ext $EXT | grep TotalTime; [ $SEN = mz ] && for i in $(seq 1 40); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -q 'ublock ready' && break; done; sleep 15
   go "https://music.youtube.com/watch?v=dQw4w9WgXcQ"; sleep 24; bak 01-sarki
-  s 'isim|ytmusic-player-page'; s 'isim|ytmusic-app-layout'; s 'isim|ytmusic-search-box'; s 'isim|ytmusic-app'; s bag
   dokun "$SEKME" 0; bak 02-liste
   if [ "$EXT" = dene ]; then
     for d in 'ytmusic-player-page #top-player-bar .middle-controls' 'ytmusic-player-page #top-player-bar' 'ytmusic-player-page #top-player-bar .mweb-thumbnail-image-wrapper' 'ytmusic-player-page tp-yt-paper-tab.iron-selected' 'ytmusic-player-page #collapse-button button' 'ytmusic-player-page #collapse-button'; do
@@ -152,6 +151,7 @@ mz|mztv)
   dokun 'ytmusic-two-row-item-renderer ytmusic-menu-renderer button, ytmusic-responsive-list-item-renderer ytmusic-menu-renderer button' 0 3; bak 11-menu; geri 12-geri "menu kapali, /"; geri 13-geri "BOYRAZ-ANA"
   adb shell input keyevent 4; sleep 3; bak 14-donus; dokun "$KUTU" 0 7; dokun "$CUBUK" 0; bak 15-calar
   bas btnHome; sleep 4; bak 16-ev; bas btnHome; sleep 3; bak 17-ev2
+  adb logcat -b events -d | grep -E 'am_(kill|proc_died|crash|anr)' | grep boyraz | cut -c1-200
   adb logcat -b crash -d | cut -c1-200 | head -20 ;;
 muzik|ytm|tvm|yedek|acilis|reklam)
   ms(){ adb shell dumpsys media_session | tr -d '\r' | grep -A24 'boyraz.tarayici/Boyraz' | grep -E 'active=|state=P|metadata:' | sed 's/^ *//' | cut -c1-260 | sed 's/^/   ms /'; }

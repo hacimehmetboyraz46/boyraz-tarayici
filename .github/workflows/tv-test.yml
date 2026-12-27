@@ -45,9 +45,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { no: "mz a", sen: mz, motor: 162, ek: dene, api: 34, skin: "" }
+          - { no: "mz a", sen: mz, motor: 162, ek: all, api: 34, skin: "" }
           - { no: "mz b", sen: mz, motor: 162, ek: all, api: 34, skin: "" }
-          - { no: "mztv", sen: mztv, motor: 162, ek: all, api: 34, skin: "-skin 1280x720" }
+          - { no: "mztv a", sen: mztv, motor: 162, ek: all, api: 34, skin: "-skin 1280x720" }
+          - { no: "mztv b", sen: mztv, motor: 162, ek: all, api: 34, skin: "-skin 1280x720" }
           - { no: "kendi eski", sen: kendi, motor: 162, ek: eski, api: 34, skin: "" }
           - { no: "kendi yeni a", sen: kendi, motor: 162, ek: all, api: 34, skin: "" }
           - { no: "kendi yeni b", sen: kendi, motor: 162, ek: all, api: 34, skin: "" }

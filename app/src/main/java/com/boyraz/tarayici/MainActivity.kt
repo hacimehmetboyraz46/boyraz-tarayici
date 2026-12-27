@@ -868,6 +868,10 @@ class MainActivity : Activity() {
         override fun onPortMessage(message: Any, port: WebExtension.Port) {
             val o = message as? JSONObject ?: return
             if (o.optString("t") == "vidres") { onVideoResult(o); return }
+            if (o.optString("t") == "muzik") {
+                muzikYanit(tabs.firstOrNull { (it.m as? GeckoMotor)?.port === port }, o)
+                return
+            }
             if (o.optString("t") == "durum") { kalkanDurum?.invoke(videoDurumu(o)); return }
             if (o.optString("t") != "igres") return
             val cb = igWaiting ?: return

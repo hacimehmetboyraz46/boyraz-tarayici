@@ -135,7 +135,7 @@ muzik|ytm|tvm)
     for k in 1 2 3 4 5 6; do key 20; done; sleep 1; shot 3-asagi; key 22 22; sleep 1; shot 4-sag; key 23; sleep 12; shot 5-sec; logs 12
     go "https://music.youtube.com/watch?v=dQw4w9WgXcQ"; sleep 25; shot 6-sarki; logs 12
     ses(){ adb shell dumpsys audio | tr -d '\r' | grep -E 'AudioPlaybackConfiguration.*state:started' | grep -c "u/pid:$(adb shell dumpsys package $PKG | grep -m1 -oE 'userId=[0-9]+' | cut -d= -f2)/"; }
-    echo "=== calan ses: $(ses)"; key 82; sleep 2; shot 7-menu; bas "Uyku zaman"; sleep 2; shot 8-secenek; bas "30 dakika"; sleep 2; echo "=== kuruldu, calan ses: $(ses)"; sleep 33; echo "=== sure doldu, calan ses: $(ses)"; shot 9-doldu
+    echo "=== calan ses: $(ses)"; bas "Menü"; sleep 2; shot 7-menu; bas "Uyku zaman"; sleep 2; shot 8-secenek; bas "30 dakika"; sleep 2; echo "=== kuruldu, calan ses: $(ses)"; sleep 33; echo "=== sure doldu, calan ses: $(ses)"; shot 9-doldu
   fi
   adb logcat -b crash -d | cut -c1-200 | head -30 ;;
 ileri)

@@ -18,6 +18,17 @@
   window.addEventListener("webkitvisibilitychange", stop, true);
   window.addEventListener("blur", (e) => { if (e.target === window) stop(e); }, true);
 
+  // YouTube sayfası uBlock daha hazır olmadan gelmişse (uygulamanın ilk açılışında olabiliyor) uBlock'un kancası
+  // sayfaya hiç girmez ve reklam çıkar. Uygulamaya haber verilir; sayfayı engel hazırken bir kez yeniler.
+  if (top === self && document.wrappedJSObject && /^(www|m|music)\.youtube\.com$/.test(location.hostname)) {
+    const kancali = () => {
+      const d = Object.getOwnPropertyDescriptor(window.wrappedJSObject, "ytInitialPlayerResponse");
+      return !!(d && d.get);
+    };
+    const bak = (sonra) => setTimeout(() => { if (!kancali()) sonra(); }, 500);
+    bak(() => bak(() => sendNative({ t: "kanca" })));
+  }
+
   // 2) Bir şey çalınca / durunca uygulamaya haber ver (arka plan servisi için).
   function anyPlaying() {
     try {

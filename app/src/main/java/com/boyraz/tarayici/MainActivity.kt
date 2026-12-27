@@ -114,6 +114,8 @@ class MainActivity : Activity() {
         var resumeDur = 0.0
         var resumeUntil = 0L
         var resumePlay = false
+        /** Sayfaya en son verilen saniye: sayfa hemen yenilenirse yine oradan başlasın. */
+        var resumeSon = 0.0
     }
 
     private val tabs = mutableListOf<Tab>()
@@ -835,6 +837,16 @@ class MainActivity : Activity() {
         }
     }
 
+    private var kancaYenileme = 0
+
+    /** YouTube sayfası uBlock hazır olmadan açılmış: reklam çıkmasın diye engel hazırken yenilenir (açılış başına en çok 2). */
+    private fun kancaYok(t: Tab) {
+        if (t.s == null || kancaYenileme >= 2 || isExempt(t.url) || uboIsOff()) return
+        kancaYenileme++
+        if (t.resumeAt == 0.0) t.resumeAt = t.resumeSon
+        Gecko.whenUblockReady { if (!closed && t in tabs && hostOf(t.url).endsWith("youtube.com")) t.m.reload() }
+    }
+
     /** Sayfadaki yardımcının hemen yanıt beklediği sorular; soru değilse null. */
     private fun pageAsk(t: Tab?, o: JSONObject): Any? = when (o.optString("t")) {
         "tvnav" -> isTv && !cursorMode
@@ -842,7 +854,7 @@ class MainActivity : Activity() {
             val match = t.resumeAt > 0 && SystemClock.elapsedRealtime() < t.resumeUntil &&
                 kotlin.math.abs(o.optDouble("dur") - t.resumeDur) < 3
             val answer = JSONObject().put("at", if (match) t.resumeAt else 0.0).put("play", t.resumePlay)
-            if (match) t.resumeAt = 0.0
+            if (match) { t.resumeSon = t.resumeAt; t.resumeAt = 0.0 }
             answer
         }
         else -> null
@@ -859,6 +871,7 @@ class MainActivity : Activity() {
             "vidres" -> onVideoResult(o)
             "igres" -> igWaiting?.let { igWaiting = null; it(o) }
             "atlandi" -> toast("Sponsor kısmı atlandı")
+            "kanca" -> t?.let { kancaYok(it) }
             "pos" -> t?.let {
                 if (it === playingTab && MediaService.media == null &&
                     MediaService.konumla(o.optDouble("cur", 0.0), o.optDouble("dur", 0.0), 1.0)

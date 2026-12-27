@@ -1709,7 +1709,7 @@ class MainActivity : Activity() {
         group(
             listOfNotNull(
                 MenuRow(R.drawable.ic_moon, "Uyku zamanlayıcısı",
-                    if (Uyku.kalan > 0) "${Uyku.kalan} dk kaldı" else "Kapalı") { uykuDialog() },
+                    if (Uyku.kalan > 0) "${Uyku.kalan} dk" else "Kapalı") { uykuDialog() },
                 MenuRow(R.drawable.ic_text, "Yazı boyutu", "%" + (Gecko.fontFactor(this) * 100).toInt()) { fontDialog() },
                 // TV motorunda DNS cihazın ayarından gelir.
                 if (isTv) null else MenuRow(R.drawable.ic_lock, "Güvenli DNS",

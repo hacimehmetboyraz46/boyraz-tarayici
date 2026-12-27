@@ -110,6 +110,9 @@
         v.currentTime = Math.max(0, Math.min(d - 0.5, v.currentTime + (msg.s || 0)));
       } else if (msg.a === "toggle") {
         if (v.paused) v.play(); else v.pause();
+      } else if (msg.a === "dur") { // uyku zamanlayıcısı
+        for (const m of document.querySelectorAll("video,audio")) if (!m.paused) m.pause();
+        return;
       }
     } catch (e) {}
     setTimeout(() => {

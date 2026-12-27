@@ -464,6 +464,7 @@ class MainActivity : Activity() {
         if (closed || !::cur.isInitialized) return
         saveTabs()
         closed = true
+        Uyku.kapat()
         pagePlaying = false
         playingTab = null
         MediaService.media = null
@@ -1753,6 +1754,8 @@ class MainActivity : Activity() {
         group(main)
         group(
             listOfNotNull(
+                MenuRow(R.drawable.ic_moon, "Uyku zamanlayıcısı",
+                    if (Uyku.kalan > 0) "${Uyku.kalan} dk" else "Kapalı") { uykuDialog() },
                 MenuRow(R.drawable.ic_text, "Yazı boyutu", "%" + (Gecko.fontFactor(this) * 100).toInt()) { fontDialog() },
                 // TV motorunda DNS cihazın ayarından gelir.
                 if (isTv) null else MenuRow(R.drawable.ic_lock, "Güvenli DNS",
@@ -2821,6 +2824,32 @@ class MainActivity : Activity() {
         if (p.getBoolean("notifAsked", false)) return
         p.edit().putBoolean("notifAsked", true).apply()
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
+    }
+
+    private fun uykuDialog() {
+        val adlar = Uyku.SURELER.map { if (it == 0) "Kapalı" else "$it dakika sonra" }.toTypedArray()
+        val kalan = Uyku.kalan
+        dialog()
+            .setTitle(if (kalan > 0) "Uyku zamanlayıcısı · $kalan dk kaldı" else "Uyku zamanlayıcısı")
+            .setSingleChoiceItems(adlar, if (kalan > 0) -1 else 0) { dlg, i ->
+                val dk = Uyku.SURELER[i]
+                Uyku.kur(dk) { uykuVakti() }
+                toast(if (dk == 0) "Uyku zamanlayıcısı kapalı" else "Müzik ve video $dk dakika sonra duracak")
+                dlg.dismiss()
+            }
+            .setNegativeButton("Vazgeç", null)
+            .show()
+    }
+
+    /** Süre doldu: çalan her şey durur, ekran kapanabilir. */
+    private fun uykuVakti() {
+        if (closed) return
+        playingTab?.m?.post(JSONObject().put("t", "vid").put("a", "dur"))
+        try { MediaService.media?.pause() } catch (_: Exception) {}
+        MediaService.playing = false
+        MediaService.stop(this)
+        keepScreenOn(false)
+        renderNowPlaying()
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()

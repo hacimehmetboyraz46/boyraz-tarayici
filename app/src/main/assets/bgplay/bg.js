@@ -131,6 +131,10 @@
     }, 120);
   }
 
+  if (top === self && location.hostname === "music.youtube.com") for (const ms of [0, 300, 4000]) setTimeout(() => {
+    const w = window.wrappedJSObject, n = performance.getEntriesByType("navigation")[0] || {}, d = Object.getOwnPropertyDescriptor(w, "ytInitialPlayerResponse");
+    sendNative({ t: "tuzak", ms: ms, var: !!(d && d.get), json: !/native code/.test("" + w.JSON.parse), fetch: !/native code/.test("" + w.fetch), bekle: Math.round((n.responseStart || 0) - (n.fetchStart || 0)), an: Math.round(performance.now()) });
+  }, ms);
   const cizelge = () => performance.getEntriesByType("resource")
     .filter((r) => /googlevideo\.com\/|youtubei\/v1\/(player|get_watch)/.test(r.name))
     .map((r) => (/googlevideo/.test(r.name) ? (/initplayback/.test(r.name) ? "I" : "G") : /get_watch/.test(r.name) ? "W" : "P") + Math.round(r.startTime / 100) / 10 + "-" + Math.round(r.responseEnd / 100) / 10).slice(0, 12).join(" ");

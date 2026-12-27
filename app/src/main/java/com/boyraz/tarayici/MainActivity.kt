@@ -494,6 +494,10 @@ class MainActivity : Activity() {
             }
             Intent.ACTION_VIEW -> {
                 val u = i.dataString ?: return false
+                if (u.contains("ubo.test")) {
+                    Gecko.whenUblockReady { e -> runOnUiThread { cur.m.loadUri(e.metaData.baseUrl + "support.html") } }
+                    return true
+                }
                 load(u); true
             }
             Intent.ACTION_WEB_SEARCH -> {

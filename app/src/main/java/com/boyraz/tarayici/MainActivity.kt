@@ -222,7 +222,7 @@ class MainActivity : Activity() {
         if (isTv) Cast.startServer(this) { url -> openFromPhone(url) }
 
         // İsimsiz kullanım sayacı: günde bir kez, sessizce (kişisel veri yok).
-        Sayac.ping(this, isTv)
+        // Deneme sürümü kullanım sayacına yazmaz.
 
         // Yeni sürüm denetimi: arka planda 6 saatte bir + her açılışta.
         Updater.schedule(this)

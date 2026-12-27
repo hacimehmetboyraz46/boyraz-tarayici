@@ -45,14 +45,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { no: "reklam a", sen: reklam, motor: 162, ek: all, api: 34, skin: "" }
-          - { no: "reklam b", sen: reklam, motor: 162, ek: all, api: 34, skin: "" }
-          - { no: "reklam c", sen: reklam, motor: 162, ek: all, api: 34, skin: "" }
-          - { no: "reklam d", sen: reklam, motor: 162, ek: all, api: 34, skin: "" }
-          - { no: "reklam e", sen: reklam, motor: 162, ek: all, api: 34, skin: "" }
-          - { no: "reklam f", sen: reklam, motor: 162, ek: all, api: 34, skin: "" }
-          - { no: "reklam g", sen: reklam, motor: 162, ek: all, api: 34, skin: "" }
-          - { no: "reklam h", sen: reklam, motor: 162, ek: all, api: 34, skin: "" }
+          - { no: "mz a", sen: mz, motor: 162, ek: all, api: 34, skin: "" }
+          - { no: "mz b", sen: mz, motor: 162, ek: all, api: 34, skin: "" }
+          - { no: "mztv", sen: mztv, motor: 162, ek: all, api: 34, skin: "-skin 1280x720" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

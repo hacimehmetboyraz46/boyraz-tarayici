@@ -1,7 +1,7 @@
 #!/bin/bash
 which convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null 2>&1
 # $1=senaryo (hiz|kumanda|youtube|telefon)  $2=apk  $3=işlemci kotası (yüzde, 0=sınırsız)
-SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|motorlar|yol|guncel|sure|care|ileri|muzik|ytm|yedek|acilis|reklam) TV=false;; esac; EXT=${EXT:-all}
+SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|motorlar|yol|guncel|sure|care|ileri|muzik|ytm|yedek|acilis|reklam|mz) TV=false;; esac; EXT=${EXT:-all}
 adb wait-for-device; adb shell cat /proc/meminfo | head -3
 adb install -r -g "$APK" || exit 1
 adb shell settings put secure immersive_mode_confirmations confirmed; adb logcat -G 16M; adb shell settings put global hide_error_dialogs 1; adb logcat -c
@@ -106,6 +106,29 @@ eskitv)
     go $u; sleep 20; echo "=== biz-$n"; shot biz-$n; tum
     adb logcat -c; adb shell am start -n org.chromium.webview_shell/.WebViewBrowserActivity -a android.intent.action.VIEW -d $u | tail -1; sleep 20; echo "=== duz-$n"; shot duz-$n; tum 8
   done ;;
+mz|mztv)
+  [ $SEN = mz ] && { adb shell wm size 720x1600; adb shell wm density 320; sleep 3; }
+  s(){ adb logcat -c; adb shell am start -n $PKG/.MainActivity --es sonda "$(printf %s "$1" | base64 -w0)" >/dev/null 2>&1; sleep ${2:-3}; adb logcat -d -s BOYRAZ:I | tr -d '\r' | grep '"t":"sonda"' | sed 's/^.*mesaj //' | cut -c1-1900; }
+  dok(){ echo "=== $1"; s "dok|$1|$2"; shot "$1"; }
+  dokun(){ XY=$(s "yer|$1|$2" 2 | grep -o '"s":"[0-9]* [0-9]* [^"]*' | cut -c6-); echo "   dokun $1 -> $XY"; read x y z <<< "$XY"; [ -n "$y" ] && adb shell input tap $x $((y+UST)); sleep ${3:-3}; }
+  geri(){ adb logcat -c; key 4; sleep 3; echo "=== GERI $1"; shot "$1"; s "dok|$1|kisa"; }
+  hazir(){ for i in $(seq 1 40); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -q 'ublock ready' && break; done; }
+  UST=48; [ $SEN = mztv ] && UST=88
+  adb shell am start -W -n $PKG/.MainActivity --ez tv $TV --es ext $EXT | grep TotalTime; [ $SEN = mz ] && hazir; sleep 15
+  go "https://music.youtube.com/"; sleep 18; dok a1-ana
+  s 'tikla|ytmusic-two-row-item-renderer a|0' 7; dok a2-liste
+  s 'tikla|ytmusic-responsive-list-item-renderer ytmusic-play-button-renderer, ytmusic-responsive-list-item-renderer .title a, ytmusic-responsive-list-item-renderer|0' 9; dok a3-calar
+  dokun 'ytmusic-player-page tp-yt-paper-tab, ytmusic-player-page [role=tab]' 0 4; dok a4-siradaki
+  for g in 1 2 3 4; do geri a5-geri$g; done
+  adb shell am force-stop $PKG; sleep 2; go "https://music.youtube.com/watch?v=dQw4w9WgXcQ"; sleep 24; dok b1-soguk
+  dokun 'ytmusic-player-page tp-yt-paper-tab, ytmusic-player-page [role=tab]' 0 4; dok b2-siradaki
+  geri b3-geri; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 1; key 4; sleep 3
+  dokun 'ytmusic-player-page tp-yt-paper-tab, ytmusic-player-page [role=tab]' 0 4; dok b4-tekrar
+  if [ $SEN = mz ]; then adb shell input tap 98 138; else s 'tikla|.toggle-player-page-button|0'; fi; sleep 4; dok b5-kucult
+  s 'tikla|ytmusic-pivot-bar-item-renderer, ytmusic-guide-entry-renderer a|1' 6; dok b6-kesfet
+  s 'tikla|ytmusic-menu-renderer button, ytmusic-player-bar .menu button|0' 4; dok b7-menu
+  geri b8-geri
+  adb logcat -b crash -d | cut -c1-200 | head -20 ;;
 muzik|ytm|tvm|yedek|acilis|reklam)
   ms(){ adb shell dumpsys media_session | tr -d '\r' | grep -A24 'boyraz.tarayici/Boyraz' | grep -E 'active=|state=P|metadata:' | sed 's/^ *//' | cut -c1-260 | sed 's/^/   ms /'; }
   bas(){ for n in 1 2 3; do adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; XY=$(adb shell cat /sdcard/u.xml 2>/dev/null | tr '>' '\n' | grep -m1 -E "(text|content-desc|resource-id)=\"[^\"]*$1" | grep -oE 'bounds="[^"]*"' | tr -c '0-9' ' '); [ -n "$XY" ] && break; sleep 1; done

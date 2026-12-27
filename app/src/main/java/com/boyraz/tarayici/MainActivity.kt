@@ -382,6 +382,7 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        intent.getStringExtra("sonda")?.let { k -> cur.m.post(JSONObject().put("t", "sonda").put("k", String(android.util.Base64.decode(k, 0)))); return }
         handleIntent(intent)
     }
 

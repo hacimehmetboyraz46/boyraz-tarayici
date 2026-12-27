@@ -146,6 +146,27 @@
     const w = window.wrappedJSObject, n = performance.getEntriesByType("navigation")[0] || {}, d = Object.getOwnPropertyDescriptor(w, "ytInitialPlayerResponse");
     sendNative({ t: "tuzak", ms: ms, var: !!(d && d.get), tur: n.type, bekle: Math.round((n.responseStart || 0) - (n.fetchStart || 0)), an: Math.round(performance.now()) });
   }, ms);
+  function sonda(k) {
+    const yaz = (b, s) => { s = String(s); for (let i = 0; i < s.length; i += 1500) sendNative({ t: "sonda", b: b, s: s.slice(i, i + 1500) }); };
+    try {
+      const [is, sec, sira] = k.split("|"), W = innerWidth, H = innerHeight;
+      const gor = (e) => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < H && r.right > 0 && r.left < W && c.visibility !== "hidden" && c.opacity !== "0"; };
+      const nit = (e) => e ? [...e.attributes].filter((a) => !/^(style|d|src|href|class|id)$/.test(a.name)).map((a) => a.name + (a.value ? "=" + a.value.slice(0, 40) : "")).join(" ") : "YOK";
+      const kutu = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(","); };
+      const ad = (e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + "." + String(e.getAttribute("class") || "").split(/\s+/).filter((c) => !/^(style-scope|ytmusic-|yt-spec|tp-yt)/.test(c) || /button|sheet|panel|player/.test(c)).slice(0, 5).join(".");
+      if (is === "tikla") { const l = [...document.querySelectorAll(sec)].filter(gor); yaz("tikla", sec + " bulunan=" + l.length + (l[+sira || 0] ? " " + ad(l[+sira || 0]) : "")); if (l[+sira || 0]) l[+sira || 0].click(); return; }
+      if (is === "yer") { const e = [...document.querySelectorAll(sec)].filter(gor)[+sira || 0]; if (!e) return yaz("YER", "yok"); const r = e.getBoundingClientRect(), d = devicePixelRatio; return yaz("YER", Math.round((r.left + r.width / 2) * d) + " " + Math.round((r.top + r.height / 2) * d) + " " + ad(e)); }
+      const v = document.querySelector("video"), L = document.querySelector("ytmusic-app-layout"), P = document.querySelector("ytmusic-player-page"), B = document.querySelector("ytmusic-player-bar"), N = document.querySelector("ytmusic-pivot-bar-renderer");
+      yaz("genel", sec + " " + location.href + " gecmis=" + history.length + " durum=" + JSON.stringify(history.state || 0).slice(0, 300) + " kay=" + scrollY + " ekran=" + W + "x" + H + " v=" + (v ? v.paused + "/" + v.currentTime.toFixed(1) : "yok"));
+      yaz("duzen", nit(L)); if (P) yaz("calar", kutu(P) + " gor=" + gor(P) + " " + nit(P)); if (B) yaz("cubuk", kutu(B) + " gor=" + gor(B) + " " + nit(B));
+      if (N) yaz("altmenu", kutu(N) + " gor=" + gor(N) + " " + nit(N) + " :: " + [...N.children].map((e) => ad(e) + "[" + nit(e) + "]" + e.textContent.trim().slice(0, 20)).join(" ; "));
+      if (sira === "kisa") return;
+      const ust = (e) => { const r = e.getBoundingClientRect(), x = document.elementFromPoint(Math.min(W - 1, Math.max(0, r.left + r.width / 2)), Math.min(H - 1, Math.max(0, r.top + r.height / 2))); return x && (e.contains(x) || x.contains(e)); };
+      yaz("dugme", [...document.querySelectorAll('button,a,[role="button"],[role="tab"],tp-yt-paper-icon-button,yt-icon-button')].filter((e) => gor(e) && ust(e)).slice(0, 40).map((e) => ad(e) + "{" + (e.getAttribute("aria-label") || e.getAttribute("title") || e.textContent.trim()).slice(0, 24) + (e.getAttribute("aria-selected") ? " sec=" + e.getAttribute("aria-selected") : "") + "}" + kutu(e)).join(" | "));
+      yaz("ustkat", [...document.querySelectorAll('tp-yt-iron-dropdown,tp-yt-paper-dialog,tp-yt-iron-overlay-backdrop,ytmusic-dialog,[role="dialog"],[role="menu"],[opened],ytmusic-popup-container > *')].filter(gor).map((e) => ad(e) + "[" + nit(e) + "]" + kutu(e)).join(" | "));
+      if (P && gor(P)) { const l = []; (function gez(e, d) { if (d > 6 || l.length > 60) return; for (const c of e.children) if (gor(c) && c.getBoundingClientRect().height > 40) { l.push("-".repeat(d) + ad(c) + "[" + nit(c).slice(0, 160) + "]" + kutu(c)); if (!/queue-item|list-item|video|img/i.test(c.tagName)) gez(c, d + 1); } })(P, 0); yaz("agac", l.join("\n")); }
+    } catch (e) { yaz("HATA", e.message); }
+  }
   const cizelge = () => performance.getEntriesByType("resource")
     .filter((r) => /googlevideo\.com\/|youtubei\/v1\/(player|get_watch)/.test(r.name))
     .map((r) => (/googlevideo/.test(r.name) ? (/initplayback/.test(r.name) ? "I" : "G") : /get_watch/.test(r.name) ? "W" : "P") + Math.round(r.startTime / 100) / 10 + "-" + Math.round(r.responseEnd / 100) / 10).slice(0, 12).join(" ");
@@ -163,7 +184,7 @@
   if (top === self) {
     try {
       const port = browser.runtime.connectNative("boyraz");
-      port.onMessage.addListener((msg) => { if (msg && msg.t === "vid") vidCmd(msg, port); });
+      port.onMessage.addListener((msg) => { if (msg && msg.t === "sonda") sonda(msg.k); if (msg && msg.t === "vid") vidCmd(msg, port); });
     } catch (e) {}
   }
 })();

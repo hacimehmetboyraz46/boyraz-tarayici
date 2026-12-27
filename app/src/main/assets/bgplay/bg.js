@@ -142,10 +142,85 @@
     }, 120);
   }
 
+  // 4) YouTube Music: geri ve ev tuşu uygulamadaki gibi adım adım döner.
+  // Açık menü → "Sıradaki" listesi → şarkı ekranı (alta küçülür, müzik sürer) → önceki sayfa → Music ana sayfası.
+  const muzik = (() => {
+    const bul = (s) => document.querySelector(s);
+    const gor = (e) => {
+      const r = e.getBoundingClientRect(), c = getComputedStyle(e);
+      return r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth &&
+        c.visibility !== "hidden" && c.display !== "none";
+    };
+    const ham = (e) => e.wrappedJSObject || e; // sayfanın kendi nesnesi (kapatma işlevi orada)
+    const hal = () => { const l = bul("ytmusic-app-layout"); return (l && l.getAttribute("player-ui-state")) || ""; };
+    const anaSayfa = () => location.pathname === "/";
+
+    function ustKat() {
+      const l = document.querySelectorAll("tp-yt-iron-dropdown, tp-yt-paper-dialog, ytmusic-dialog, tp-yt-app-drawer[opened]:not([persistent])");
+      const e = [...l].filter(gor).pop();
+      if (!e) return false;
+      try { ham(e).close(); } catch (x) {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true }));
+      }
+      return true;
+    }
+    function listeyiKapat() {
+      const e = bul("ytmusic-player-page #top-player-bar .middle-controls");
+      if (e) e.click();
+      setTimeout(() => { if (hal() === "MINIPLAYER_IN_PLAYER_PAGE") kucult(); }, 700);
+    }
+    function kucult() {
+      const l = document.querySelectorAll("ytmusic-player-page #collapse-button button, ytmusic-player-page #collapse-button, ytmusic-player-bar .toggle-player-page-button");
+      const e = [...l].find(gor) || l[0];
+      if (e) e.click();
+      return !!e;
+    }
+    // Şarkı ekranı geçmişte ayrı adım olarak durur; ona dönmek çaları yeniden açardı, o yüzden atlanır.
+    function onceki() {
+      const n = window.navigation;
+      if (!n || !n.entries || !n.currentEntry) return 0;
+      const l = n.entries(), i = n.currentEntry.index;
+      for (let k = i - 1; k >= 0; k--) {
+        const u = new URL(l[k].url || "about:blank");
+        if (u.pathname !== "/watch" && u.href !== location.href) return k - i;
+      }
+      return 0;
+    }
+    function anaSayfayaGit() {
+      const e = bul('ytmusic-nav-bar a[href="/"], ytmusic-nav-bar .left-content a, ytmusic-pivot-bar-item-renderer');
+      if (e) e.click(); else location.assign("/");
+    }
+
+    /** Bir adım geri; ev=true ise doğrudan Music ana sayfası. Gidecek yer kalmadıysa false. */
+    return (ev) => {
+      const acik = /^(PLAYER_PAGE_OPEN|MINIPLAYER_IN_PLAYER_PAGE|FULLSCREEN)$/.test(hal());
+      if (ustKat() && !ev) return true;
+      if (ev) {
+        if (!acik && anaSayfa()) return false;
+        if (acik) kucult();
+        setTimeout(() => { if (!anaSayfa()) anaSayfayaGit(); }, acik ? 400 : 0);
+        return true;
+      }
+      if (hal() === "MINIPLAYER_IN_PLAYER_PAGE") { listeyiKapat(); return true; }
+      if (acik && kucult()) return true;
+      if (anaSayfa()) return false;
+      const n = onceki();
+      if (n) history.go(n); else anaSayfayaGit();
+      return true;
+    };
+  })();
+
   if (top === self) {
     try {
       const port = browser.runtime.connectNative("boyraz");
-      port.onMessage.addListener((msg) => { if (msg && msg.t === "vid") vidCmd(msg, port); });
+      port.onMessage.addListener((msg) => {
+        if (msg && msg.t === "vid") vidCmd(msg, port);
+        if (msg && msg.t === "muzik") {
+          let ok = false;
+          try { ok = muzik(msg.ev); } catch (e) {}
+          port.postMessage({ t: "muzik", no: msg.no, ok: ok });
+        }
+      });
     } catch (e) {}
   }
 })();

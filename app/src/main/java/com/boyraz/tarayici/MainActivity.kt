@@ -880,6 +880,7 @@ class MainActivity : Activity() {
             "igres" -> igWaiting?.let { igWaiting = null; it(o) }
             "atlandi" -> toast("Sponsor kısmı atlandı")
             "kanca" -> t?.let { kancaYok(it) }
+            "muzik" -> muzikYanit(t, o)
             "pos" -> t?.let {
                 if (it === playingTab && MediaService.media == null &&
                     MediaService.konumla(o.optDouble("cur", 0.0), o.optDouble("dur", 0.0), 1.0)
@@ -1468,10 +1469,13 @@ class MainActivity : Activity() {
 
     private fun setupToolbar() {
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener {
-            if (canGoBack) motor.goBack() else showHome()
+            if (!muzikAdimi(false)) sayfaGeri()
         }
         findViewById<ImageButton>(R.id.btnForward).setOnClickListener { motor.goForward() }
-        findViewById<ImageButton>(R.id.btnHome).setOnClickListener { showHome() }
+        findViewById<ImageButton>(R.id.btnHome).apply {
+            setOnClickListener { if (!muzikAdimi(true)) showHome() }
+            setOnLongClickListener { showHome(); true }
+        }
         findViewById<ImageButton>(R.id.btnReload).setOnClickListener { motor.reload() }
         findViewById<ImageButton>(R.id.btnMic).setOnClickListener { voice() }
         tabCount.setOnClickListener { tabsDialog() }
@@ -2617,13 +2621,46 @@ class MainActivity : Activity() {
                 urlBar.setText(displayUrl(currentUrl))
                 page.requestFocus()
             }
-            browser.visibility == View.VISIBLE && canGoBack -> motor.goBack()
-            browser.visibility == View.VISIBLE -> showHome()
+            browser.visibility == View.VISIBLE -> if (!muzikAdimi(false)) sayfaGeri()
             // Ana ekrandayken geri: açık sayfaya (yenilemeden) dön.
             cur.url.startsWith("http") -> showBrowser()
             // Kapatmak yerine arkaya al: video sesi çalmaya devam edebilsin.
             else -> moveTaskToBack(true)
         }
+    }
+
+    private fun sayfaGeri() {
+        if (canGoBack) motor.goBack() else showHome()
+    }
+
+    private var muzikNo = 0
+    private var muzikBekleyen: Runnable? = null
+
+    /**
+     * YouTube Music'te geri/ev tuşu: sayfadaki yardımcı bir adım döner (menü → liste → şarkı ekranı → önceki sayfa → ana sayfa).
+     * Music'in ana sayfasındaysa [muzikYanit] Boyraz'ın ana ekranını açar. Sayfa yanıt vermezse eski davranış sürer.
+     */
+    private fun muzikAdimi(ev: Boolean): Boolean {
+        if (hostOf(cur.url) != "music.youtube.com") return false
+        muzikBekleyen?.let { window.decorView.removeCallbacks(it) }
+        muzikBekleyen = null
+        if (!cur.m.post(JSONObject().put("t", "muzik").put("ev", ev).put("no", ++muzikNo))) return false
+        val t = cur
+        val yanitYok = Runnable {
+            muzikBekleyen = null
+            if (t === cur && browser.visibility == View.VISIBLE) { if (ev) showHome() else sayfaGeri() }
+        }
+        muzikBekleyen = yanitYok
+        window.decorView.postDelayed(yanitYok, if (isTv) 1500L else 800L)
+        return true
+    }
+
+    private fun muzikYanit(t: Tab?, o: JSONObject) {
+        val b = muzikBekleyen
+        if (b == null || o.optInt("no") != muzikNo) return
+        window.decorView.removeCallbacks(b)
+        muzikBekleyen = null
+        if (!o.optBoolean("ok") && t === cur && browser.visibility == View.VISIBLE) showHome()
     }
 
     /** Sayfanın imleç katmanına göre konumu. */

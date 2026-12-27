@@ -45,17 +45,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { no: "donma dokun a", sen: donma, motor: 162, ek: dokun, api: 34, skin: "" }
-          - { no: "donma dokun b", sen: donma, motor: 162, ek: dokun, api: 34, skin: "" }
-          - { no: "donma geri a", sen: donma, motor: 162, ek: geri, api: 34, skin: "" }
-          - { no: "donma geri b", sen: donma, motor: 162, ek: geri, api: 34, skin: "" }
-          - { no: "donma resim a", sen: donma, motor: 162, ek: resim, api: 34, skin: "" }
-          - { no: "donma resim b", sen: donma, motor: 162, ek: resim, api: 34, skin: "" }
-          - { no: "kendi yeni", sen: kendi, motor: 162, ek: all, api: 34, skin: "" }
+          - { no: "v52 dokun a", sen: donma, motor: eski, ek: dokun, api: 34, skin: "", gpu: swiftshader_indirect }
+          - { no: "yeni geri a", sen: donma, motor: 162, ek: geri, api: 34, skin: "", gpu: swiftshader_indirect }
+          - { no: "baska cizici a", sen: donma, motor: 162, ek: geri, api: 34, skin: "", gpu: swangle_indirect }
+          - { no: "kendi a", sen: kendi, motor: 162, ek: all, api: 34, skin: "", gpu: swiftshader_indirect }
+          - { no: "v52 dokun b", sen: donma, motor: eski, ek: dokun, api: 34, skin: "", gpu: swiftshader_indirect }
+          - { no: "yeni geri b", sen: donma, motor: 162, ek: geri, api: 34, skin: "", gpu: swiftshader_indirect }
+          - { no: "baska cizici b", sen: donma, motor: 162, ek: geri, api: 34, skin: "", gpu: swangle_indirect }
+          - { no: "kendi b", sen: kendi, motor: 162, ek: all, api: 34, skin: "", gpu: swiftshader_indirect }
+          - { no: "v52 dokun c", sen: donma, motor: eski, ek: dokun, api: 34, skin: "", gpu: swiftshader_indirect }
+          - { no: "yeni geri c", sen: donma, motor: 162, ek: geri, api: 34, skin: "", gpu: swiftshader_indirect }
+          - { no: "baska cizici c", sen: donma, motor: 162, ek: geri, api: 34, skin: "", gpu: swangle_indirect }
+          - { no: "kendi c", sen: kendi, motor: 162, ek: all, api: 34, skin: "", gpu: swiftshader_indirect }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { pattern: "apk-*", path: apk }
+      - uses: actions/download-artifact@v4
+        with: { name: apk-162, path: apk/apk-eski, run-id: 52172054954, github-token: "${{ github.token }}" }
       - run: |
           ls apk/*
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -68,5 +75,5 @@ jobs:
           cores: 4
           ram-size: 4096M
           disk-size: 6000M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none ${{ matrix.skin }}
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back none ${{ matrix.skin }}
           script: EXT=${{ matrix.ek }} bash test/run.sh ${{ matrix.sen }} "$(ls apk/apk-${{ matrix.motor }}/*x86_64*.apk)" 0

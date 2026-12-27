@@ -1,5 +1,4 @@
-const MUZIK = location.search;
-// Telefon YouTube'u (m.youtube.com): reklam engellenince sunucu video yerine "12 saniye bekle" komutu gönderiyor
+// Telefon YouTube'u (m.youtube.com) ve YouTube Music: reklam engellenince sunucu video yerine "12 saniye bekle" komutu gönderiyor
 // ve video 0:00'da dönüp duruyor. O komut gelince video, reklam planı istemeyen bir istekle yeniden yüklenir.
 // Komut gelmezse hiçbir şeye dokunulmaz. (uBlock aynı işi yalnızca www.youtube.com için yapıyor.)
 // Sayfanın kendi dünyasında çalışır (manifest: world MAIN); eklenti yetkisi yoktur.
@@ -10,6 +9,8 @@ const MUZIK = location.search;
   const TAKILMA = 30000;              // hiç veri gelmeden bu kadar 0:00'da kalan video takılmış sayılır
   const ARA = 600000;                 // tutmadıysa 10 dakika hiçbir videoda deneme, boşuna bekletme
   const EN_AZ = 1500;                 // bundan kısa beklemeler olağan akış denetimidir, karışma
+  // YouTube Music tek sayfadır: şarkı her adreste çalar; sayfa yenilenirse çalma sırası kaybolur, o yüzden yenilenmez.
+  const MUZIK = location.hostname === "music.youtube.com";
   let bekleBitis = 0;                 // sunucunun istediği bekleme ne zaman bitiyor
   let onarilan = "", onarimZamani = 0, medyaGeldi = true, saat = 0;
   let hizli = null;                   // yeniden yükleme isteği yolda olan videonun kimliği
@@ -20,6 +21,13 @@ const MUZIK = location.search;
   const yaz = (k, v) => { try { sessionStorage.setItem(k, v); return true; } catch (e) { return false; } };
   const taze = (k) => { const [id, z] = (oku(k) || "|0").split("|"); return Date.now() - z < ARA ? id : ""; };
   const tutmadi = () => taze(ISARET);
+
+  const izleme = () => MUZIK || location.pathname === "/watch";
+  // Videoyu YouTube'un kendi yoluyla baştan başlat.
+  function bastan(id) {
+    if (!MUZIK) return location.reload();
+    try { const mp = oynatici(); mp.loadVideoById(id, mp.getCurrentTime() || 0); sirayiTut(); } catch (e) {}
+  }
 
   // Sunucu yanıtı parça parça gelir: [tür][boy][içerik]. 35 = sonraki istek kuralı (4. alan: bekleme, ms), 21 = video.
   function bekleme(b) {
@@ -68,14 +76,13 @@ const MUZIK = location.search;
     clearTimeout(saat);
     hizli = null;
     // Kullanıcı bu arada başka videoya ya da sayfaya geçtiyse onu bozma.
-    if (medyaGeldi || !id || tutmadi() || kimlik(oynatici()) !== id || location.pathname !== "/watch") return;
+    if (medyaGeldi || !id || tutmadi() || kimlik(oynatici()) !== id || !izleme()) return;
     // Eski haline dön: sayfa yenilenince karışmayız, video YouTube'un beklemesinden sonra kendisi başlar.
-    if (yaz(ISARET, id + "|" + Date.now())) location.reload();
+    if (yaz(ISARET, id + "|" + Date.now())) bastan(id);
   }
 
   function onar() {
-    if (location.hostname === 'music.youtube.com' && !/[?&]n=[34]/.test(MUZIK)) { console.log('BYZ muzik bekletildi, karisma yok'); return; }
-    if (Date.now() >= bekleBitis || location.pathname !== "/watch" || tutmadi()) return;
+    if (Date.now() >= bekleBitis || !izleme() || tutmadi()) return;
     const mp = oynatici(), v = mp && mp.querySelector("video");
     if (!v || typeof mp.loadVideoById !== "function") return;
     // Kullanıcı oynatmadıysa ya da video zaten akıyorsa karışma; engel kapalıysa reklam oynar, ona da dokunma.
@@ -94,6 +101,30 @@ const MUZIK = location.search;
     saat = setTimeout(() => olmadi(id), 15000);
     console.log('BYZ onar ' + id + ' ' + yer + ' an ' + Math.round(performance.now()));
     mp.loadVideoById(id, yer);
+    sirayiTut();
+  }
+
+  // Yeniden yükleme, YouTube Music'in bildirimdeki önceki/sonraki düğmelerini ve şarkı bitince sıradakine geçişini
+  // bozabiliyor. Ondan sonra ikisi de sayfanın kendi düğmelerine basılarak yapılır.
+  let sirayiTut = () => {};
+  if (MUZIK && window.MediaSession) {
+    const asil = MediaSession.prototype.setActionHandler;
+    const DUGME = { nexttrack: ".next-button", previoustrack: ".previous-button" };
+    const bas = (ad) => { const b = document.querySelector("ytmusic-player-bar " + DUGME[ad]); if (b) b.click(); };
+    let bizde = false;
+    MediaSession.prototype.setActionHandler = function (ad, is) {
+      if (bizde && DUGME[ad]) return;
+      return asil.call(this, ad, is);
+    };
+    sirayiTut = () => {
+      if (bizde) return;
+      bizde = true;
+      for (const ad in DUGME) try { asil.call(navigator.mediaSession, ad, () => bas(ad)); } catch (e) {}
+      document.addEventListener("ended", (e) => {
+        const v = e.target, id = kimlik(oynatici());
+        setTimeout(() => { if (v.ended && kimlik(oynatici()) === id) bas("nexttrack"); }, 2000);
+      }, true);
+    };
   }
 
   JSON.stringify = new Proxy(JSON.stringify, {
@@ -156,17 +187,18 @@ const MUZIK = location.search;
   // Nöbetçi: oynatılan video hiç veri gelmeden 0:00'da takılı kalırsa sayfayı bir kez yenile; kullanıcı dakikalarca beklemesin.
   let takilan = "", takildi = 0;
   setInterval(() => {
-    const mp = location.pathname === "/watch" && oynatici(), v = mp && mp.querySelector("video"), id = mp ? kimlik(mp) : "";
+    const mp = izleme() && oynatici(), v = mp && mp.querySelector("video"), id = mp ? kimlik(mp) : "";
     const takili = v && id && !document.hidden && navigator.onLine && !v.paused && v.readyState < 3 && v.currentTime < 1 &&
       !v.buffered.length && !mp.classList.contains("ad-showing");
     if (!takili) { takilan = ""; return; }
     if (takilan !== id) { takilan = id; takildi = Date.now(); return; }
     if (Date.now() - takildi < TAKILMA || taze(NOBET) === id) return;
-    console.log('BYZ nobetci yeniledi ' + id); if (yaz(NOBET, id + "|" + Date.now())) location.reload();
+    console.log('BYZ nobetci yeniledi ' + id); if (yaz(NOBET, id + "|" + Date.now())) bastan(id);
   }, 2000);
 
   // Sayfayı biz yenilediysek videoyu kullanıcı adına başlat.
   addEventListener("load", () => {
+    if (MUZIK) return;
     const id = new URLSearchParams(location.search).get("v");
     if (!id || (id !== tutmadi() && id !== taze(NOBET))) return;
     setTimeout(() => { try { oynatici().playVideo(); } catch (e) {} }, 500);

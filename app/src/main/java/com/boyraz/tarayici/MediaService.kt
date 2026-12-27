@@ -13,47 +13,14 @@ import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.PlaybackState
 import android.os.Build
-import android.os.Bundle
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import android.os.SystemClock
 import org.mozilla.geckoview.MediaSession
 import java.util.WeakHashMap
-import android.media.session.MediaSession as AndroidOturum
+import android.media.session.MediaSession as SistemOturumu
 
-/**
- * Ekran kapalıyken / uygulama arka plandayken sesi çalmaya devam ettiren servis.
- * Çalan şarkıyı Android'e de tanıtır: bildirimde ve kilit ekranında kapak, şarkıcı, önceki/sonraki
- * ve ilerleme çubuğu çıkar; Bluetooth kulaklık ve araba tuşları çalışır.
- */
+/** Ekran kapalıyken / uygulama arka plandayken videonun sesini çalmaya devam ettiren servis. */
 class MediaService : Service() {
-
-    /** Çalan şarkının bilgileri; her sekmenin kendi kaydı var. */
-    class Bilgi {
-        var ad = ""
-        var kim = ""
-        var resim: Bitmap? = null
-        var ozellik = 0L
-        var sure = -1.0          // saniye; canlı yayında -1
-        private var yer = 0.0
-        private var hiz = 1.0
-        private var an = SystemClock.elapsedRealtime()
-
-        fun simdi(caliyor: Boolean): Double {
-            val gecen = if (caliyor) (SystemClock.elapsedRealtime() - an) / 1000.0 * hiz else 0.0
-            val s = yer + gecen
-            return if (sure > 0) s.coerceIn(0.0, sure) else s.coerceAtLeast(0.0)
-        }
-
-        fun yaz(yeni: Double, h: Double = hiz) {
-            yer = if (yeni.isFinite()) yeni.coerceAtLeast(0.0) else 0.0
-            hiz = if (h.isFinite() && h > 0) h else 1.0
-            an = SystemClock.elapsedRealtime()
-        }
-
-        fun hizi() = hiz
-    }
 
     companion object {
         private const val CH = "medya"
@@ -64,125 +31,156 @@ class MediaService : Service() {
         private const val A_NEXT = "next"
         private const val A_PREV = "prev"
 
-        private var ben: MediaService? = null
-        private val bilgiler = WeakHashMap<MediaSession, Bilgi>()
-        private val sayfaBilgisi = Bilgi() // sayfa medya bilgisi vermiyorsa
-
         var media: MediaSession? = null
-        val running get() = ben != null
+        var title: String = ""
+        var playing = false
+            set(v) {
+                if (v == field) return
+                // Durunca/başlayınca geçen süre o ana kadar işlenir.
+                konum = simdi()
+                konumAni = SystemClock.elapsedRealtime()
+                field = v
+            }
+
+        /** Sayfanın desteklediği komutlar (önceki/sonraki şarkı, sarma). */
+        val ozellik = WeakHashMap<MediaSession, Long>()
+        private var sanatci = ""
+        private var album = ""
+        private var kapak: Bitmap? = null
+        private var sonParca: MediaSession.Metadata? = null
+
+        // Kilit ekranındaki süre çubuğu (saniye).
+        private var konum = 0.0
+        private var konumAni = 0L
+        private var sure = 0.0
+        private var hiz = 1.0
+
+        private var servis: MediaService? = null
+
+        private fun simdi(): Double {
+            val k = if (playing) konum + (SystemClock.elapsedRealtime() - konumAni) / 1000.0 * hiz else konum
+            return if (sure > 0) k.coerceIn(0.0, sure) else k
+        }
+
+        /** Süre bilgisini işler; bildirimin yenilenmesini gerektiren bir değişiklik varsa true. */
+        fun konumla(yer: Double, toplam: Double, oran: Double): Boolean {
+            val eskiYer = simdi()
+            val eskiSure = sure
+            val eskiHiz = hiz
+            konum = if (yer.isFinite()) yer else 0.0
+            konumAni = SystemClock.elapsedRealtime()
+            sure = if (toplam.isFinite()) toplam else 0.0
+            hiz = if (oran.isFinite() && oran > 0) oran else 1.0
+            return kotlin.math.abs(konum - eskiYer) > 1.5 || sure != eskiSure || hiz != eskiHiz
+        }
+
+        /** Yeni şarkı/video bilgisi; kapak resmi sonradan iner, gelince [bitti] çağrılır. */
+        fun parca(m: MediaSession.Metadata, bitti: () -> Unit) {
+            val ad = m.title ?: ""
+            if (ad != title || (m.artist ?: "") != sanatci) kapak = null
+            title = ad
+            sanatci = m.artist ?: ""
+            album = m.album ?: ""
+            sonParca = m
+            try {
+                m.artwork?.getBitmap(512)?.accept({ b ->
+                    if (b != null && sonParca === m) { kapak = b; bitti() }
+                }, { })
+            } catch (_: Exception) {}
+        }
+
+        fun parcaSil() {
+            title = ""
+            sanatci = ""
+            album = ""
+            kapak = null
+            sonParca = null
+            konumla(0.0, 0.0, 1.0)
+        }
+
         var onStopRequested: (() -> Unit)? = null
         /** Uygulama son uygulamalardan kaydırılıp kapatıldı. */
         var onAppClosed: (() -> Unit)? = null
 
-        fun bilgi(m: MediaSession?): Bilgi =
-            if (m == null) sayfaBilgisi else bilgiler.getOrPut(m) { Bilgi() }
-
-        fun unut(m: MediaSession) { bilgiler.remove(m) }
-
-        var title: String
-            get() = bilgi(media).ad
-            set(v) { bilgi(media).ad = v }
-
-        var playing = false
-            set(v) {
-                if (field != v) bilgi(media).let { it.yaz(it.simdi(field)) }
-                field = v
-            }
-
-        /** Şarkının neresinde olduğumuz; [m] çalan sekme değilse yalnızca kaydedilir. */
-        fun konum(m: MediaSession?, saniye: Double, sure: Double, hiz: Double? = null) {
-            val b = bilgi(m)
-            val s = if (sure.isFinite() && sure > 0) sure else -1.0
-            val yeniSure = kotlin.math.abs(s - b.sure) > 0.5
-            b.sure = s
-            b.yaz(saniye, hiz ?: b.hizi())
-            if (m === media) ben?.let { if (yeniSure) it.yenile() else it.durumYaz() }
-        }
-
         fun start(ctx: Context) {
-            val s = ben
-            if (s != null) { s.yenile(); return }
+            // Servis zaten açıksa doğrudan güncelle: uygulama arkadayken Android yeni başlatmaya izin vermez.
+            servis?.let { it.goster(); return }
+            val i = Intent(ctx, MediaService::class.java)
             try {
-                ctx.startForegroundService(Intent(ctx, MediaService::class.java))
+                if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
             } catch (e: Exception) {
                 // Arka plandan başlatma engellendiyse sessizce geç; ses yine çalar.
             }
         }
 
-        fun refresh() { ben?.yenile() }
+        fun refresh(ctx: Context) {
+            servis?.goster()
+        }
 
         fun stop(ctx: Context) {
+            servis = null
             ctx.stopService(Intent(ctx, MediaService::class.java))
         }
     }
 
-    private lateinit var oturum: AndroidOturum
-    private val nm by lazy { getSystemService(NotificationManager::class.java) }
-
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onCreate() {
-        super.onCreate()
-        nm.createNotificationChannel(
-            NotificationChannel(CH, "Müzik ve video", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }
-        )
-        oturum = AndroidOturum(this, "Boyraz").apply {
-            setCallback(tuslar, Handler(Looper.getMainLooper()))
-            setSessionActivity(uygulama())
+    /** Android'in medya oturumu: kilit ekranı, bildirim ve kulaklık düğmeleri buradan çalışır. */
+    private val oturum by lazy {
+        SistemOturumu(this, "Boyraz").apply {
+            setCallback(object : SistemOturumu.Callback() {
+                override fun onPlay() = komut(A_PLAY)
+                override fun onPause() = komut(A_PAUSE)
+                override fun onSkipToNext() = komut(A_NEXT)
+                override fun onSkipToPrevious() = komut(A_PREV)
+                override fun onStop() = komut(A_STOP)
+                override fun onCustomAction(action: String, extras: android.os.Bundle?) = komut(action)
+                override fun onSeekTo(pos: Long) {
+                    try { media?.seekTo(pos / 1000.0, false) } catch (_: Exception) { return }
+                    konumla(pos / 1000.0, sure, hiz)
+                    goster()
+                }
+            })
         }
-        ben = this
     }
 
-    /** Bildirim, kilit ekranı, kulaklık ve araba düğmeleri buraya gelir. */
-    private val tuslar = object : AndroidOturum.Callback() {
-        override fun onPlay() = yap(A_PLAY)
-        override fun onPause() = yap(A_PAUSE)
-        override fun onStop() = yap(A_STOP)
-        override fun onSkipToNext() = yap(A_NEXT)
-        override fun onSkipToPrevious() = yap(A_PREV)
-        override fun onFastForward() { media?.seekForward() }
-        override fun onRewind() { media?.seekBackward() }
-        override fun onSeekTo(pos: Long) {
-            val m = media ?: return
-            val s = pos / 1000.0
-            m.seekTo(s, false)
-            bilgi(m).yaz(s)
-            durumYaz()
-        }
-        override fun onCustomAction(action: String, extras: Bundle?) { if (action == A_STOP) yap(A_STOP) }
-    }
-
-    private fun yap(a: String?) {
+    private fun komut(a: String?) {
         val m = media
         when (a) {
-            A_PLAY -> if (m != null) { m.play(); playing = true; yenile() }
-            A_PAUSE -> if (m != null) { m.pause(); playing = false; yenile() }
+            A_PLAY -> if (m != null) { m.play(); playing = true }
+            A_PAUSE -> if (m != null) { m.pause(); playing = false }
             A_NEXT -> m?.nextTrack()
             A_PREV -> m?.previousTrack()
-            A_STOP -> kapat()
+            A_STOP -> {
+                m?.pause()
+                playing = false
+                onStopRequested?.invoke()
+                servis = null
+                stopSelf()
+                return
+            }
         }
-    }
-
-    private fun kapat() {
-        media?.pause()
-        playing = false
-        onStopRequested?.invoke()
-        stopSelf()
+        if (a != null) goster()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == null) {
-            oturum.isActive = true
-            durumYaz()
-            val n = build()
+        servis = this
+        goster()
+        komut(intent?.action)
+        return START_NOT_STICKY
+    }
+
+    private fun goster() {
+        val n = build()
+        try {
             if (Build.VERSION.SDK_INT >= 29) {
                 startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
             } else {
                 startForeground(ID, n)
             }
-            bilgiYaz()
-        } else yap(intent.action)
-        return START_NOT_STICKY
+        } catch (_: Exception) {
+            // Android izin vermediyse sessizce geç; ses yine çalar.
+        }
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -190,66 +188,16 @@ class MediaService : Service() {
         onAppClosed?.invoke()
         media?.pause()
         playing = false
+        servis = null
         stopSelf()
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
-        ben = null
-        oturum.isActive = false
+        if (servis === this) servis = null
         oturum.release()
         super.onDestroy()
     }
-
-    // ------------------------------------------------ Android'e tanıtma
-
-    private fun yenile() {
-        bilgiYaz()
-        durumYaz()
-        try { nm.notify(ID, build()) } catch (_: Exception) {}
-    }
-
-    private fun bilgiYaz() {
-        val b = bilgi(media)
-        oturum.setMetadata(
-            MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, b.ad.ifBlank { "Boyraz Tarayıcı" })
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, b.kim)
-                .putLong(MediaMetadata.METADATA_KEY_DURATION, if (b.sure > 0) (b.sure * 1000).toLong() else -1L)
-                .apply { b.resim?.let { putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it) } }
-                .build()
-        )
-    }
-
-    private fun var_(o: Long) = media != null && bilgi(media).ozellik and o != 0L
-
-    private fun durumYaz() {
-        val b = bilgi(media)
-        var a = 0L
-        if (media != null) {
-            a = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
-                PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP
-            if (var_(MediaSession.Feature.NEXT_TRACK)) a = a or PlaybackState.ACTION_SKIP_TO_NEXT
-            if (var_(MediaSession.Feature.PREVIOUS_TRACK)) a = a or PlaybackState.ACTION_SKIP_TO_PREVIOUS
-            if (b.sure > 0) a = a or PlaybackState.ACTION_SEEK_TO
-        }
-        oturum.setPlaybackState(
-            PlaybackState.Builder()
-                .setActions(a)
-                .setState(
-                    if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
-                    (b.simdi(playing) * 1000).toLong(), if (playing) b.hizi().toFloat() else 0f,
-                )
-                // Yeni Android'de bildirim düğmeleri buradan okunur.
-                .addCustomAction(PlaybackState.CustomAction.Builder(A_STOP, "Kapat", R.drawable.ic_stop).build())
-                .build()
-        )
-    }
-
-    private fun uygulama(): PendingIntent = PendingIntent.getActivity(
-        this, 1, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-        PendingIntent.FLAG_IMMUTABLE,
-    )
 
     private fun pi(action: String, code: Int): PendingIntent =
         PendingIntent.getService(
@@ -257,37 +205,75 @@ class MediaService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-    private fun dugme(resim: Int, ad: String, action: String, code: Int) =
-        Notification.Action.Builder(Icon.createWithResource(this, resim), ad, pi(action, code)).build()
-
     private fun build(): Notification {
-        val b = bilgi(media)
-        val n = Notification.Builder(this, CH)
-            .setSmallIcon(R.drawable.ic_notif)
-            .setContentTitle(b.ad.ifBlank { "Boyraz Tarayıcı" })
-            .setContentText(b.kim.ifBlank { if (playing) "Arka planda çalıyor" else "Duraklatıldı" })
-            .setContentIntent(uygulama())
-            .setDeleteIntent(pi(A_STOP, 4))
-            .setOngoing(playing)
-            .setShowWhen(false)
-            .setCategory(Notification.CATEGORY_TRANSPORT)
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
-        b.resim?.let { n.setLargeIcon(it) }
-        // Sayfa medya bilgisini vermiyorsa düğmeler çalışmaz; o zaman bildirime basınca uygulama açılır.
-        if (media != null) {
-            val onceki = var_(MediaSession.Feature.PREVIOUS_TRACK)
-            val sonraki = var_(MediaSession.Feature.NEXT_TRACK)
-            if (onceki) n.addAction(dugme(R.drawable.ic_prev, "Önceki", A_PREV, 5))
-            n.addAction(
-                if (playing) dugme(R.drawable.ic_pause, "Duraklat", A_PAUSE, 2)
-                else dugme(R.drawable.ic_play, "Oynat", A_PLAY, 3)
+        val nm = getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(CH) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(CH, "Arka planda video", NotificationManager.IMPORTANCE_LOW)
             )
-            if (sonraki) n.addAction(dugme(R.drawable.ic_next, "Sonraki", A_NEXT, 6))
-            n.addAction(dugme(R.drawable.ic_stop, "Kapat", A_STOP, 4))
-            val stil = Notification.MediaStyle().setMediaSession(oturum.sessionToken)
-            if (onceki && sonraki) stil.setShowActionsInCompactView(0, 1, 2) else stil.setShowActionsInCompactView(0, 1)
-            n.setStyle(stil)
         }
-        return n.build()
+        val open = PendingIntent.getActivity(
+            this, 1, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val oz = media?.let { ozellik[it] } ?: 0L
+        val onceki = oz and MediaSession.Feature.PREVIOUS_TRACK != 0L
+        val sonraki = oz and MediaSession.Feature.NEXT_TRACK != 0L
+        fun dugme(simge: Int, ad: String, a: String, kod: Int) =
+            Notification.Action.Builder(Icon.createWithResource(this, simge), ad, pi(a, kod)).build()
+        oturumuYaz(oz, onceki, sonraki)
+        return Notification.Builder(this, CH)
+            .setSmallIcon(R.drawable.ic_notif)
+            .setContentTitle(title.ifBlank { "Boyraz Tarayıcı" })
+            .setContentText(sanatci.ifBlank { if (playing) "Arka planda çalıyor" else "Duraklatıldı" })
+            .setLargeIcon(kapak)
+            .setContentIntent(open)
+            .setOngoing(playing)
+            // Sayfa medya bilgisini vermiyorsa düğmeler çalışmaz; o zaman bildirime basınca uygulama açılır.
+            .apply {
+                if (media != null) {
+                    if (onceki) addAction(dugme(R.drawable.ic_prev, "Önceki", A_PREV, 5))
+                    addAction(
+                        if (playing) dugme(R.drawable.ic_pause, "Duraklat", A_PAUSE, 2)
+                        else dugme(R.drawable.ic_play, "Oynat", A_PLAY, 3)
+                    )
+                    if (sonraki) addAction(dugme(R.drawable.ic_next, "Sonraki", A_NEXT, 6))
+                    addAction(dugme(R.drawable.ic_stop, "Kapat", A_STOP, 4))
+                    val n = 2 + (if (onceki) 1 else 0) + (if (sonraki) 1 else 0)
+                    setStyle(
+                        Notification.MediaStyle().setMediaSession(oturum.sessionToken)
+                            .setShowActionsInCompactView(*IntArray(minOf(n, 3)) { it })
+                    )
+                }
+            }
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .build()
+    }
+
+    /** Şarkı adı, kapak, süre ve kullanılabilir düğmeler (Android 13+ bildirimi buradan çizer). */
+    private fun oturumuYaz(oz: Long, onceki: Boolean, sonraki: Boolean) {
+        val m = MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, title.ifBlank { "Boyraz Tarayıcı" })
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, sanatci)
+            .putString(MediaMetadata.METADATA_KEY_ALBUM, album)
+        if (sure > 0) m.putLong(MediaMetadata.METADATA_KEY_DURATION, (sure * 1000).toLong())
+        kapak?.let { m.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
+        var izin = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
+            PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP
+        if (onceki) izin = izin or PlaybackState.ACTION_SKIP_TO_PREVIOUS
+        if (sonraki) izin = izin or PlaybackState.ACTION_SKIP_TO_NEXT
+        if (oz and MediaSession.Feature.SEEK_TO != 0L) izin = izin or PlaybackState.ACTION_SEEK_TO
+        oturum.setMetadata(m.build())
+        oturum.setPlaybackState(
+            PlaybackState.Builder()
+                .setActions(izin)
+                .setState(
+                    if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
+                    (simdi() * 1000).toLong(), if (playing) hiz.toFloat() else 0f,
+                )
+                .addCustomAction(PlaybackState.CustomAction.Builder(A_STOP, "Kapat", R.drawable.ic_stop).build())
+                .build()
+        )
+        oturum.isActive = media != null
     }
 }

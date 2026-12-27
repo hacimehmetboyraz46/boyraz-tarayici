@@ -125,11 +125,12 @@ muzik|ytm|tvm)
     adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; shot 9-geri; logs 60 | grep -vE 'olcum' | tail -30
   elif [ $SEN = ytm ]; then
     read W H < <(adb shell wm size | tail -1 | tr -d '\r' | sed 's/.*: //; s/x/ /'); echo "ekran $W x $H"; hazir; sleep 18
-    for k in 1 2 3 4; do
-      go "https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVMdQw4w9WgXcQ&n=$k"; sleep 12; shot $k-music; adb logcat -d -s BOYRAZ:I | grep -q '"playing"' || adb shell input tap $((W/2)) $((H*400/1000)); sleep 16; echo "=== music $k"; ms; adb logcat -d -s BOYRAZ:I | grep olcum | tail -1 | cut -c1-240; byz; shot $k-music-b
-      [ $k = 1 ] && { tus next 12; tus previous 12; shot $k-music-c; }
+    bas Müzik; sleep 4; shot 1-soru; bas "HAYIR" || bas "Hayır"; sleep 12; shot 2-muzik-ana
+    for k in 1 2; do
+      go "https://music.youtube.com/watch?v=dQw4w9WgXcQ&n=$k"; sleep 12; adb logcat -d -s BOYRAZ:I | grep -q '"playing"' || adb shell input tap $((W/2)) $((H*400/1000)); sleep 14; echo "=== music $k"; ms; adb logcat -d -s BOYRAZ:I | grep olcum | tail -1 | cut -c1-240; byz; shot $((k+2))-sarki
     done
-    go "https://m.youtube.com/watch?v=dQw4w9WgXcQ&list=RDdQw4w9WgXcQ&start_radio=1"; sleep 10; adb logcat -d -s BOYRAZ:I | grep olcum | tail -1 | grep -q '"p":false' || adb shell input tap $((W/2)) $((H*252/1000)); sleep 10; echo "=== normal youtube"; ms; key 3; sleep 2; adb shell cmd statusbar expand-notifications; sleep 3; shot 5-yt-bildirim; adb shell cmd statusbar collapse; tus next 8; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 3; shot 6-yt-sonraki
+    key 3; sleep 2; adb shell cmd statusbar expand-notifications; sleep 3; shot 5-bildirim; adb shell cmd statusbar collapse; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 3
+    bas Menü; sleep 2; shot 6-menu; bas "Uyku zaman"; sleep 2; bas "30 dakika"; sleep 2; key 3; echo "=== kuruldu"; ms; sleep 34; echo "=== sure doldu"; ms; adb logcat -d -s BOYRAZ:I | grep olcum | tail -2 | cut -c1-240; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; shot 7-doldu
   else
     key 20; sleep 1; key 20; sleep 1; key 22; sleep 1; shot 1-odak; key 23; sleep 25; shot 2-muzik; logs 20
     for k in 1 2 3 4 5 6; do key 20; done; sleep 1; shot 3-asagi; key 22 22; sleep 1; shot 4-sag; key 23; sleep 12; shot 5-sec; logs 12

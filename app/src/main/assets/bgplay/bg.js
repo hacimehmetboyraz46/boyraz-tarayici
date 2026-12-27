@@ -52,7 +52,7 @@
     lastPos = Date.now();
     sendNative({ t: "pos", cur: v.currentTime, dur: v.duration });
   }, true);
-  for (const olay of ["pause", "seeked"]) document.addEventListener(olay, (e) => {
+  document.addEventListener("pause", (e) => {
     const v = e.target;
     if (longVideo(v)) sendNative({ t: "pos", cur: v.currentTime, dur: v.duration });
   }, true);

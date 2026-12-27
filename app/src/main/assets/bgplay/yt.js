@@ -1,3 +1,4 @@
+const MUZIK = location.search;
 // Telefon YouTube'u (m.youtube.com): reklam engellenince sunucu video yerine "12 saniye bekle" komutu gönderiyor
 // ve video 0:00'da dönüp duruyor. O komut gelince video, reklam planı istemeyen bir istekle yeniden yüklenir.
 // Komut gelmezse hiçbir şeye dokunulmaz. (uBlock aynı işi yalnızca www.youtube.com için yapıyor.)
@@ -73,6 +74,7 @@
   }
 
   function onar() {
+    if (location.hostname === 'music.youtube.com' && !/[?&]n=[34]/.test(MUZIK)) { console.log('BYZ muzik bekletildi, karisma yok'); return; }
     if (Date.now() >= bekleBitis || location.pathname !== "/watch" || tutmadi()) return;
     const mp = oynatici(), v = mp && mp.querySelector("video");
     if (!v || typeof mp.loadVideoById !== "function") return;

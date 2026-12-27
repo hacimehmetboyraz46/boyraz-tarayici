@@ -1,7 +1,7 @@
 #!/bin/bash
 which convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null 2>&1
 # $1=senaryo (hiz|kumanda|youtube|telefon)  $2=apk  $3=işlemci kotası (yüzde, 0=sınırsız)
-SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|motorlar|yol|guncel|sure|care|ileri) TV=false;; esac; EXT=${EXT:-all}
+SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|motorlar|yol|guncel|sure|care|ileri|muzik|ytm) TV=false;; esac; EXT=${EXT:-all}
 adb wait-for-device; adb shell cat /proc/meminfo | head -3
 adb install -r -g "$APK" || exit 1
 adb shell settings put secure immersive_mode_confirmations confirmed; adb logcat -G 16M; adb logcat -c
@@ -106,6 +106,36 @@ eskitv)
     go $u; sleep 20; echo "=== biz-$n"; shot biz-$n; tum
     adb logcat -c; adb shell am start -n org.chromium.webview_shell/.WebViewBrowserActivity -a android.intent.action.VIEW -d $u | tail -1; sleep 20; echo "=== duz-$n"; shot duz-$n; tum 8
   done ;;
+muzik|ytm|tvm)
+  ms(){ adb shell dumpsys media_session | tr -d '\r' | grep -A24 'boyraz.tarayici/Boyraz' | grep -E 'active=|state=P|metadata:' | sed 's/^ *//' | cut -c1-260 | sed 's/^/   ms /'; }
+  bas(){ for n in 1 2 3; do adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; XY=$(adb shell cat /sdcard/u.xml 2>/dev/null | tr '>' '\n' | grep -m1 -E "(text|content-desc|resource-id)=\"[^\"]*$1" | grep -oE 'bounds="[^"]*"' | tr -c '0-9' ' '); [ -n "$XY" ] && break; sleep 1; done
+    read a b c e <<< "$XY"; [ -z "$e" ] && { echo "   bulunamadi: $1"; return 1; }; adb shell input tap $((a+(c-a)*${2:-50}/100)) $(((b+e)/2)); echo "   basildi: $1 ($a $b $c $e)"; }
+  tus(){ adb shell cmd media_session dispatch $1; sleep ${2:-3}; echo "=== tus $1"; ms; }
+  byz(){ adb logcat -d -v time | tr -d '\r' | grep -E 'BYZ |"olay"' | sed 's/^[0-9-]* //; s/^\([0-9:.]*\) [A-Z]\/[A-Za-z ]* *([ 0-9]*)/\1/' | cut -c1-260 | head -${1:-14}; }
+  hazir(){ for i in $(seq 1 40); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -q 'ublock ready' && break; done; }
+  adb shell am start -W -n $PKG/.MainActivity --ez tv $TV --es ext $EXT | grep TotalTime; sleep 7; shot 0-ana
+  if [ $SEN = muzik ]; then
+    hazir; sleep 5; go $SP/muzik.html; sleep 12; echo "=== 1"; ms; shot 1-sayfa
+    key 3; sleep 2; adb shell cmd statusbar expand-notifications; sleep 3; shot 2-bildirim; echo "=== 2 sarma"; bas media_progress_bar 70 || bas progress 70; sleep 3; ms; adb shell cmd statusbar collapse; sleep 1
+    tus next 5; tus next 5; tus previous 5; tus pause; tus play
+    adb shell input keyevent 79; sleep 3; echo "=== kulaklik tek basis"; ms; adb shell input keyevent 79; sleep 0.2; adb shell input keyevent 79; sleep 4; echo "=== kulaklik cift basis"; ms
+    adb shell cmd media_session dispatch play; sleep 2; adb shell cmd statusbar expand-notifications; sleep 3; shot 3-bildirim-2; adb shell cmd statusbar collapse
+    key 26; sleep 3; key 224; sleep 4; shot 4-kilit; adb shell wm dismiss-keyguard; sleep 1
+    adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; echo "=== 5 zamanlayici"; bas Menü; sleep 2; shot 5-menu; bas "Uyku zaman"; sleep 2; shot 6-secenekler; bas "30 dakika"; sleep 2; bas Menü; sleep 2; shot 7-kurulu; key 4; key 3; ms; sleep 27; echo "=== 6 sure doldu"; ms; adb shell dumpsys notification --noredact | grep -c 'pkg=com.boyraz' ; shot 8-doldu
+    adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; shot 9-geri; logs 60 | grep -vE 'olcum' | tail -30
+  elif [ $SEN = ytm ]; then
+    read W H < <(adb shell wm size | tail -1 | tr -d '\r' | sed 's/.*: //; s/x/ /'); echo "ekran $W x $H"; hazir; sleep 18
+    for k in 1 2 3 4; do
+      go "https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVMdQw4w9WgXcQ&n=$k"; sleep 12; shot $k-music; adb logcat -d -s BOYRAZ:I | grep -q '"playing"' || adb shell input tap $((W/2)) $((H*400/1000)); sleep 16; echo "=== music $k"; ms; adb logcat -d -s BOYRAZ:I | grep olcum | tail -1 | cut -c1-240; byz; shot $k-music-b
+      [ $k = 1 ] && { tus next 12; tus previous 12; shot $k-music-c; }
+    done
+    go "https://m.youtube.com/watch?v=dQw4w9WgXcQ&list=RDdQw4w9WgXcQ&start_radio=1"; sleep 10; adb logcat -d -s BOYRAZ:I | grep olcum | tail -1 | grep -q '"p":false' || adb shell input tap $((W/2)) $((H*252/1000)); sleep 10; echo "=== normal youtube"; ms; key 3; sleep 2; adb shell cmd statusbar expand-notifications; sleep 3; shot 5-yt-bildirim; adb shell cmd statusbar collapse; tus next 8; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 3; shot 6-yt-sonraki
+  else
+    key 20; sleep 1; key 22; sleep 1; shot 1-odak; key 23; sleep 25; shot 2-muzik; logs 20
+    for k in 1 2 3 4 5 6; do key 20; done; sleep 1; shot 3-asagi; key 22 22; sleep 1; shot 4-sag; key 23; sleep 12; shot 5-sec; logs 12
+    go "https://music.youtube.com/watch?v=dQw4w9WgXcQ"; sleep 25; shot 6-sarki; logs 12; key 4; sleep 3; shot 7-geri
+  fi
+  adb logcat -b crash -d | cut -c1-200 | head -30 ;;
 ileri)
   olc(){ adb logcat -d -v time | tr -d '\r' | grep -E 'BYZ |"olay"' | sed 's/^[0-9-]* //; s/^\([0-9:.]*\) [A-Z]\/[A-Za-z ]* *([ 0-9]*)/\1/' | cut -c1-330 | head -${1:-40}; }
   read W H < <(adb shell wm size | tail -1 | tr -d '\r' | sed 's/.*: //; s/x/ /'); echo "ekran $W x $H"

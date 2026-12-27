@@ -45,12 +45,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { no: "sure a", sen: sure, motor: 162, ek: all }
-          - { no: "sure bg", sen: sure, motor: 162, ek: bg }
-          - { no: "ileri a", sen: ileri, motor: 162, ek: all }
-          - { no: "ileri b", sen: ileri, motor: 162, ek: all }
-          - { no: "ileri c", sen: ileri, motor: 162, ek: all }
-          - { no: "mix", sen: yol, motor: 162, ek: liste }
+          - { no: "muzik 34", sen: muzik, motor: 162, ek: all, api: 34, skin: "" }
+          - { no: "muzik 30", sen: muzik, motor: 162, ek: all, api: 30, skin: "" }
+          - { no: "ytm a", sen: ytm, motor: 162, ek: all, api: 34, skin: "" }
+          - { no: "ytm b", sen: ytm, motor: 162, ek: all, api: 34, skin: "" }
+          - { no: "tvm", sen: tvm, motor: 162, ek: all, api: 34, skin: "-skin 1280x720" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -61,11 +60,11 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           cores: 4
           ram-size: 4096M
           disk-size: 6000M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none ${{ matrix.skin }}
           script: EXT=${{ matrix.ek }} bash test/run.sh ${{ matrix.sen }} "$(ls apk/apk-${{ matrix.motor }}/*x86_64*.apk)" 0

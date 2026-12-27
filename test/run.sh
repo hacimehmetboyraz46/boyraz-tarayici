@@ -46,10 +46,10 @@ canli)
   uid Müzik; sleep 3; uid HAYIR; uid Hayır; sleep 15; shot 1-muzik; olc 4
   U="https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVMdQw4w9WgXcQ"
   byz(){ adb logcat -d -v time | tr -d '\r' | grep BYZ | grep -v "yanit -1" | cut -c7-200 | tail -${1:-20}; }
-  echo "=== A onarımsız şarkı sonu"; go "$U&son=14"; sleep 45; byz
-  echo "=== B onarımdan sonra şarkı sonu"; go "$U&zorla=1&son=16"; sleep 14; shot 1-onarimli; sleep 34; byz 24
-  echo "=== C onarımdan sonra düğmeler, arka planda"; go "$U&zorla=1"; sleep 18; oturum onarimli; adb shell input keyevent 3; sleep 2; adb shell cmd media_session dispatch next; sleep 10; byz; oturum sonraki; adb shell cmd media_session dispatch previous; sleep 12; olc 6; oturum onceki
-  panel 4-panel; adb shell am start -n $PKG/.MainActivity; sleep 3; shot 5-sonra
+  go "$U"; sleep 16; oturum calarken; adb shell input keyevent 3; sleep 2
+  adb shell cmd media_session dispatch pause; sleep 4; olc 1; oturum durdu; adb shell cmd media_session dispatch play; sleep 6; olc 1; oturum devam
+  adb shell input keyevent 26; sleep 40; olc 1; oturum ekran-kapali; adb shell input keyevent 224; sleep 3; shot 4-kilit; adb shell wm dismiss-keyguard; sleep 2
+  panel 5-panel; uid Kapat; adb shell cmd statusbar expand-notifications; sleep 3; uid Kapat; sleep 4; olc 1; oturum kapatildi; adb shell cmd statusbar collapse
   adb logcat -b crash -d | cut -c1-200 | head -20 ;;
 hiz)
   visit 1-ilk-google https://www.google.com 120

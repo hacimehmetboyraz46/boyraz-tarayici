@@ -60,6 +60,21 @@
             </intent-filter>
         </activity>
 
+        <!-- Telefonda isteğe bağlı ikinci simge: doğrudan müziği açar (menüden açılıp kapanır) -->
+        <activity-alias
+            android:name=".MuzikSimgesi"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_muzik"
+            android:roundIcon="@mipmap/ic_muzik"
+            android:label="Boyraz Müzik">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <activity
             android:name=".HistoryActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation"

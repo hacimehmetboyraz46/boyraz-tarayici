@@ -1385,7 +1385,8 @@ class MainActivity : Activity() {
             load(Favorites.muzik.url)
         }
         val p = getSharedPreferences("app", MODE_PRIVATE)
-        if (!p.getBoolean("muzikSoruldu", false)) {
+        // Ayrı simge yalnız telefonda sorulur; TV'de ana ekrandaki kutu yeter.
+        if (!isTv && !p.getBoolean("muzikSoruldu", false)) {
             p.edit().putBoolean("muzikSoruldu", true).apply()
             if (!muzikSimgesiVar()) dialog()
                 .setTitle("Boyraz Müzik simgesi")
@@ -1424,7 +1425,7 @@ class MainActivity : Activity() {
     private fun openInput(text: String) {
         val t = text.trim()
         if (t.isEmpty()) return
-        val fav = Favorites.match(t, isTv)
+        val fav = Favorites.match(t)
         if (fav === Favorites.muzik) { openMusic(); return }
         val url = when {
             fav != null -> fav.url
@@ -1540,7 +1541,7 @@ class MainActivity : Activity() {
 
     private fun buildGrid() {
         grid.removeAllViews()
-        val favs = Favorites.home(isTv)
+        val favs = Favorites.home
         grid.columnCount = favs.size
         val gap = px(if (isTv) 10 else 3)
         favs.forEachIndexed { i, f ->
@@ -1582,6 +1583,7 @@ class MainActivity : Activity() {
         val google = site.startsWith("google")
         val muzik = f === Favorites.muzik
         val bg = when {
+            muzik && isTv -> gradient(GradientDrawable.Orientation.TOP_BOTTOM, 0xFF7A6BFF.toInt(), 0xFF4330D6.toInt())
             muzik -> LayerDrawable(arrayOf(
                 gradient(GradientDrawable.Orientation.TOP_BOTTOM, 0xFF7A6BFF.toInt(), 0xFF4330D6.toInt()),
                 getDrawable(R.drawable.ic_muzik)!!.mutate().apply { setTint(0xFFFFFFFF.toInt()) },

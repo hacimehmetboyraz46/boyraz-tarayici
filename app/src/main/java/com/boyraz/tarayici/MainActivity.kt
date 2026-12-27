@@ -212,7 +212,8 @@ class MainActivity : Activity() {
         MediaService.sayfaya = sayfaya
         MediaService.onKomut = arkaKomut
 
-        if (!handleIntent(intent)) {
+        kullaniciIstedi = handleIntent(intent)
+        if (!kullaniciIstedi) {
             if (resume) showBrowser() else showHome()
         }
         // TV: reklam kuralları arka planda hazırlansın, ilk sayfa beklemesin.
@@ -384,7 +385,7 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra("sonda")?.let { k -> cur.m.post(JSONObject().put("t", "sonda").put("k", String(android.util.Base64.decode(k, 0)))); Gecko.log("EKRAN " + if (browser.visibility == View.VISIBLE) "sayfa" else "BOYRAZ-ANA"); return }
-        handleIntent(intent)
+        if (handleIntent(intent)) kullaniciIstedi = true
     }
 
     override fun onPause() {
@@ -438,8 +439,10 @@ class MainActivity : Activity() {
     private var calmaSonu = 0L
     private var cikisAni = 0L // onStop geç gelebilir; çıkış anı onPause'da tutulur
 
+    private var kullaniciIstedi = false // açılıştan beri ekrana dokundu ya da bağlantı açtı
+
     /** Uygulama açılınca kendiliğinden süren şarkı daha yeni başlamış; kullanıcı dinlemeden çıkıyor. */
-    private fun yeniKendiBasladi() = cikisAni - calmaBasi < 5_000 && cikisAni - sayfayaDokundu > 10_000
+    private fun yeniKendiBasladi() = !kullaniciIstedi && cikisAni - calmaBasi < 5_000
 
     private val arkaSustur = Runnable {
         if (stopped && !MediaService.playing && !pagePlaying) {
@@ -451,7 +454,7 @@ class MainActivity : Activity() {
     private fun arkayaGecti() {
         arkadaCalabilir = true
         home.removeCallbacks(arkaSustur)
-        Gecko.log("SUSTUR? ms=${MediaService.playing} sayfa=$pagePlaying cikis-basi=${cikisAni - calmaBasi} cikis-dokunma=${cikisAni - sayfayaDokundu} gecikme=${SystemClock.elapsedRealtime() - cikisAni}")
+        Gecko.log("SUSTUR? ms=${MediaService.playing} sayfa=$pagePlaying cikis-basi=${cikisAni - calmaBasi} istedi=$kullaniciIstedi gecikme=${SystemClock.elapsedRealtime() - cikisAni}")
         if (MediaService.playing || pagePlaying) {
             if (yeniKendiBasladi()) {
                 arkadaCalabilir = false
@@ -483,6 +486,8 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        // Kaydırarak çıkma hareketi UP değil CANCEL ile biter; o, sayfaya dokunmak sayılmaz.
+        if (ev.actionMasked == MotionEvent.ACTION_UP) kullaniciIstedi = true
         if (!isTv && ev.actionMasked == MotionEvent.ACTION_UP && browser.visibility == View.VISIBLE) {
             val r = Rect()
             if (webFrame.getGlobalVisibleRect(r) && r.contains(ev.x.toInt(), ev.y.toInt())) {

@@ -43,6 +43,9 @@
       browser.runtime.sendNativeMessage("boyraz", { t: t, title: (top === self ? document.title : "") });
     } catch (e) {}
   }
+  // Uygulama arkadayken (ve çıkarken bir şey çalmıyorsa) yüklenmesi yeni biten şarkı kendiliğinden başlamasın.
+  let sus = false;
+  document.addEventListener("play", (e) => { if (sus && e.target.pause) e.target.pause(); }, true);
   let sonCalan = null;
   document.addEventListener("playing", (e) => { sonCalan = e.target; send("play"); }, true);
   const onStop = () => setTimeout(() => { if (!anyPlaying()) send("pause"); }, 300);
@@ -258,6 +261,10 @@
       port.onMessage.addListener((msg) => {
         if (msg && msg.t === "sonda") sonda(msg.k);
         if (msg && msg.t === "vid") vidCmd(msg, port);
+        if (msg && msg.t === "sus") {
+          sus = !!msg.on;
+          if (sus) for (const v of document.querySelectorAll("video,audio")) if (!v.paused) v.pause();
+        }
         if (msg && msg.t === "muzik") {
           let ok = false;
           try { ok = muzik(msg.ev); } catch (e) {}

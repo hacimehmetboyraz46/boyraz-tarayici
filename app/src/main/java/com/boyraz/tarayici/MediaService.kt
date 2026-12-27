@@ -101,6 +101,8 @@ class MediaService : Service() {
         /** Motor çalan medyayı bildirmediyse komut doğrudan sayfaya gider: true = oynat, false = durdur. */
         var sayfaya: ((Boolean) -> Unit)? = null
         var onStopRequested: (() -> Unit)? = null
+        /** Kullanıcı bildirimden, kilit ekranından ya da kulaklıktan komut verdi: true = çal, false = durdur. */
+        var onKomut: ((Boolean) -> Unit)? = null
         /** Uygulama son uygulamalardan kaydırılıp kapatıldı. */
         var onAppClosed: (() -> Unit)? = null
 
@@ -149,6 +151,10 @@ class MediaService : Service() {
     private fun komut(a: String?) {
         val m = media
         when (a) {
+            A_PLAY, A_NEXT, A_PREV -> onKomut?.invoke(true)
+            A_PAUSE, A_STOP -> { SesOdagi.vazgec(); onKomut?.invoke(false) }
+        }
+        when (a) {
             A_PLAY -> { if (m != null) m.play() else sayfaya?.invoke(true); playing = true }
             A_PAUSE -> { if (m != null) m.pause() else sayfaya?.invoke(false); playing = false }
             A_NEXT -> m?.nextTrack()
@@ -156,6 +162,7 @@ class MediaService : Service() {
             A_STOP -> {
                 if (m != null) m.pause() else sayfaya?.invoke(false)
                 playing = false
+                if (Gecko.testExt != "eski") SesOdagi.birak(this, null)
                 onStopRequested?.invoke()
                 servis = null
                 stopSelf()

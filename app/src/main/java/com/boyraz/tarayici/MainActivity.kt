@@ -210,6 +210,7 @@ class MainActivity : Activity() {
         MediaService.onStopRequested = { runOnUiThread { renderNowPlaying() } }
         MediaService.onAppClosed = { closeAll() }
         MediaService.sayfaya = sayfaya
+        MediaService.onKomut = arkaKomut
 
         if (!handleIntent(intent)) {
             if (resume) showBrowser() else showHome()
@@ -395,6 +396,11 @@ class MainActivity : Activity() {
         super.onStart()
         val back = stopped
         stopped = false
+        if (back && !isTv) {
+            home.removeCallbacks(arkaSustur)
+            if (!arkadaCalabilir) sustur(false)
+            arkadaCalabilir = true
+        }
         motor.setActive(true)
         if (isTv && back) tvWake()
         renderNowPlaying()
@@ -416,7 +422,59 @@ class MainActivity : Activity() {
         tabs.forEach { quiet(it) }
         // TV'de uygulamadan çıkınca video durur. Telefonda ses arka planda devam eder (Instagram hariç).
         if (isTv) tvSleep()
-        else if (noBgPlay(cur.url) || (!MediaService.playing && !pagePlaying)) motor.setActive(false)
+        else {
+            if (noBgPlay(cur.url) || (!MediaService.playing && !pagePlaying)) motor.setActive(false)
+            arkayaGecti()
+        }
+    }
+
+    // ---- Telefon: uygulama arkadayken hiçbir şey kendiliğinden çalmaya başlamasın.
+
+    /** Çıkarken çalıyordu ya da kullanıcı bildirimden/kulaklıktan başlattı: arkada ses serbest. */
+    private var arkadaCalabilir = true
+    private var sayfayaDokundu = 0L
+
+    private val arkaSustur = Runnable {
+        if (stopped && !MediaService.playing && !pagePlaying) {
+            arkadaCalabilir = false
+            sustur(true)
+        }
+    }
+
+    private fun arkayaGecti() {
+        arkadaCalabilir = true
+        home.removeCallbacks(arkaSustur)
+        if (MediaService.playing || pagePlaying) return
+        // Az önce bir şarkıya basıp çıktıysa başlamasına kısa bir süre tanınır.
+        if (SystemClock.elapsedRealtime() - sayfayaDokundu < 10_000) home.postDelayed(arkaSustur, 5_000)
+        else arkaSustur.run()
+    }
+
+    private fun sustur(on: Boolean) = if (Gecko.testExt == "eski") Unit else tabs.forEach {
+        Gecko.log("SUSTUR $on")
+        if (it.m.isOpen) it.m.post(JSONObject().put("t", "sus").put("on", on))
+    }
+
+    private fun arkadaYasak() = Gecko.testExt != "eski" && !isTv && stopped && !arkadaCalabilir
+
+    private val arkaKomut: (Boolean) -> Unit = { cal ->
+        if (!isTv && stopped && cal != arkadaCalabilir) {
+            home.removeCallbacks(arkaSustur)
+            arkadaCalabilir = cal
+            sustur(!cal)
+            // Motorun oynat komutu, susturma kalkmadan sayfaya varmış olabilir.
+            if (cal) home.postDelayed({ if (stopped && arkadaCalabilir && !pagePlaying) sayfaCal(true) }, 500)
+        }
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (!isTv && ev.actionMasked == MotionEvent.ACTION_UP && browser.visibility == View.VISIBLE) {
+            val r = Rect()
+            if (webFrame.getGlobalVisibleRect(r) && r.contains(ev.x.toInt(), ev.y.toInt())) {
+                sayfayaDokundu = SystemClock.elapsedRealtime()
+            }
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     /**
@@ -455,6 +513,8 @@ class MainActivity : Activity() {
         Stats.onChange = null
         MediaService.onStopRequested = null
         if (MediaService.sayfaya === sayfaya) MediaService.sayfaya = null
+        if (MediaService.onKomut === arkaKomut) MediaService.onKomut = null
+        home.removeCallbacks(arkaSustur)
         if (isTv) Cast.stopServer(this)
         if (isFinishing) {
             closeAll()
@@ -472,6 +532,7 @@ class MainActivity : Activity() {
         saveTabs()
         closed = true
         Uyku.kapat()
+        SesOdagi.birak(this, null)
         pagePlaying = false
         playingTab = null
         MediaService.media = null
@@ -899,7 +960,10 @@ class MainActivity : Activity() {
                 // Uygulamadan çıkarken duran videonun tam saniyesi hemen yazılır.
                 if (isTv && stopped) saveTabs() else scheduleSave()
             }
-            "play" -> if (!pagePlaying) {
+            "play" -> if (arkadaYasak()) {
+                t?.let { playingTab = it }
+                sustur(true)
+            } else if (!pagePlaying) {
                 pagePlaying = true
                 t?.let { playingTab = it }
                 keepScreenOn(true)
@@ -1318,6 +1382,11 @@ class MainActivity : Activity() {
             val t = tabOf(session)
             playingTab = t
             MediaService.media = mediaSession
+            if (arkadaYasak()) {
+                try { mediaSession.pause() } catch (_: Exception) {}
+                sustur(true)
+                return
+            }
             android.util.Log.i("BOYRAZ", "GMS caliyor")
             SesOdagi.al(this@MainActivity, mediaSession)
             // Instagram: bildirim/arka plan oynatıcısı yok; ana ekrandaysak hemen durdur.
@@ -1354,6 +1423,7 @@ class MainActivity : Activity() {
         override fun onStop(session: GeckoSession, mediaSession: MediaSession) = onPause(session, mediaSession)
 
         override fun onPause(session: GeckoSession, mediaSession: MediaSession) {
+            SesOdagi.durdu(mediaSession)
             MediaService.playing = false
             if (!(isTv && stopped)) MediaService.refresh(this@MainActivity)
             keepScreenOn(false)
@@ -2938,6 +3008,8 @@ class MainActivity : Activity() {
         if (closed) return
         sayfaCal(false)
         try { MediaService.media?.pause() } catch (_: Exception) {}
+        SesOdagi.birak(this, null)
+        arkaKomut(false)
         MediaService.playing = false
         MediaService.stop(this)
         keepScreenOn(false)

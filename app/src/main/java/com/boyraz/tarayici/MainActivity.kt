@@ -16,6 +16,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -462,6 +463,7 @@ class MainActivity : Activity() {
         if (closed || !::cur.isInitialized) return
         saveTabs()
         closed = true
+        Uyku.kapat()
         pagePlaying = false
         playingTab = null
         MediaService.media = null
@@ -847,6 +849,7 @@ class MainActivity : Activity() {
             "igres" -> igWaiting?.let { igWaiting = null; it(o) }
             "atlandi" -> toast("Sponsor kısmı atlandı")
             "pos" -> t?.let {
+                if (it === playingTab) MediaService.konum(MediaService.media, o.optDouble("cur", 0.0), o.optDouble("dur", 0.0))
                 // Açılışta henüz sarılmadıysa aynı videonun baştaki saniyeleri kaydı ezmesin.
                 if (it.resumeAt > 0 && SystemClock.elapsedRealtime() < it.resumeUntil &&
                     kotlin.math.abs(o.optDouble("dur") - it.resumeDur) < 3
@@ -871,7 +874,7 @@ class MainActivity : Activity() {
             "pause" -> if (pagePlaying && !(isTv && stopped)) {
                 pagePlaying = false
                 if (MediaService.media == null) MediaService.playing = false
-                MediaService.refresh(this)
+                MediaService.refresh()
                 keepScreenOn(MediaService.playing)
                 renderNowPlaying()
             }
@@ -1222,6 +1225,7 @@ class MainActivity : Activity() {
 
         override fun onDeactivated(session: GeckoSession, mediaSession: MediaSession) {
             SesOdagi.birak(this@MainActivity, mediaSession)
+            MediaService.unut(mediaSession)
             if (MediaService.media === mediaSession) {
                 MediaService.media = null
                 MediaService.playing = false
@@ -1236,10 +1240,32 @@ class MainActivity : Activity() {
             mediaSession: MediaSession,
             meta: MediaSession.Metadata,
         ) {
-            MediaService.title = meta.title ?: ""
-            if (!(isTv && stopped)) MediaService.refresh(this@MainActivity)
+            val b = MediaService.bilgi(mediaSession)
+            b.ad = meta.title ?: ""
+            b.kim = meta.artist ?: ""
+            // Kapak ayrıca iner; o sırada şarkı değiştiyse eskisi yazılmaz.
+            val ad = b.ad
+            fun kapak(r: Bitmap?) {
+                if (b.ad != ad) return
+                b.resim = r
+                if (MediaService.media === mediaSession) MediaService.refresh()
+            }
+            val art = meta.artwork
+            if (art == null) b.resim = null else art.getBitmap(px(192)).accept({ kapak(it) }, { kapak(null) })
+            if (MediaService.media === mediaSession) MediaService.refresh()
             renderNowPlaying()
         }
+
+        override fun onFeatures(session: GeckoSession, mediaSession: MediaSession, features: Long) {
+            MediaService.bilgi(mediaSession).ozellik = features
+            if (MediaService.media === mediaSession) MediaService.refresh()
+        }
+
+        override fun onPositionState(
+            session: GeckoSession,
+            mediaSession: MediaSession,
+            state: MediaSession.PositionState,
+        ) = MediaService.konum(mediaSession, state.position, state.duration, state.playbackRate)
 
         override fun onPlay(session: GeckoSession, mediaSession: MediaSession) {
             val t = tabOf(session)
@@ -1278,7 +1304,7 @@ class MainActivity : Activity() {
 
         override fun onPause(session: GeckoSession, mediaSession: MediaSession) {
             MediaService.playing = false
-            if (!(isTv && stopped)) MediaService.refresh(this@MainActivity)
+            if (!(isTv && stopped)) MediaService.refresh()
             keepScreenOn(false)
             renderNowPlaying()
         }
@@ -1506,6 +1532,7 @@ class MainActivity : Activity() {
     private fun tile(f: Fav): View {
         val site = History.host(f.url)
         val google = site.startsWith("google")
+        val muzik = site.startsWith("music.")
         val bg = when {
             site.startsWith("youtube") -> gradient(
                 GradientDrawable.Orientation.TOP_BOTTOM, 0xFFFF5A50.toInt(), 0xFFE0142B.toInt()
@@ -1515,20 +1542,27 @@ class MainActivity : Activity() {
             ) else gradient(
                 GradientDrawable.Orientation.BL_TR, 0xFFF59A23.toInt(), 0xFFD9307A.toInt(), 0xFF7B3FD1.toInt()
             )
+            muzik -> gradient(
+                GradientDrawable.Orientation.TOP_BOTTOM, 0xFF4A4A55.toInt(), 0xFF1C1C24.toInt()
+            )
             else -> gradient(GradientDrawable.Orientation.TOP_BOTTOM, 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt())
         }
         val icon = TextView(this).apply {
             text = when {
                 isTv -> f.title
+                muzik -> "" // nota resmi aşağıda
                 site.startsWith("instagram") -> "In"
                 else -> f.title.take(1)
             }
             gravity = Gravity.CENTER
             typeface = resources.getFont(R.font.inter_xbold)
             includeFontPadding = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isTv) 26f else 28f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (!isTv) 28f else if (f.title.length > 10) 22f else 26f)
             setTextColor(if (google) 0xFF1A66E8.toInt() else 0xFFFFFFFF.toInt())
-            background = bg
+            background = if (muzik && !isTv) LayerDrawable(arrayOf(bg, getDrawable(R.drawable.ic_music))).apply {
+                setLayerSize(1, px(34), px(34))
+                setLayerGravity(1, Gravity.CENTER)
+            } else bg
             elevation = 4 * d
             // Parmakla basınca simge hafif koyulaşsın.
             isDuplicateParentStateEnabled = true
@@ -1541,7 +1575,7 @@ class MainActivity : Activity() {
             }
         }
         val name = TextView(this).apply {
-            text = f.title
+            text = if (muzik && !isTv) "YT Music" else f.title
             gravity = Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isTv) 15f else 13f)
             maxLines = 1
@@ -1674,6 +1708,8 @@ class MainActivity : Activity() {
         group(main)
         group(
             listOfNotNull(
+                MenuRow(R.drawable.ic_moon, "Uyku zamanlayıcısı",
+                    if (Uyku.kalan > 0) "${Uyku.kalan} dk kaldı" else "Kapalı") { uykuDialog() },
                 MenuRow(R.drawable.ic_text, "Yazı boyutu", "%" + (Gecko.fontFactor(this) * 100).toInt()) { fontDialog() },
                 // TV motorunda DNS cihazın ayarından gelir.
                 if (isTv) null else MenuRow(R.drawable.ic_lock, "Güvenli DNS",
@@ -2739,6 +2775,32 @@ class MainActivity : Activity() {
         if (p.getBoolean("notifAsked", false)) return
         p.edit().putBoolean("notifAsked", true).apply()
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
+    }
+
+    private fun uykuDialog() {
+        val adlar = Uyku.SURELER.map { if (it == 0) "Kapalı" else "$it dakika sonra" }.toTypedArray()
+        val kalan = Uyku.kalan
+        dialog()
+            .setTitle(if (kalan > 0) "Uyku zamanlayıcısı · $kalan dk kaldı" else "Uyku zamanlayıcısı")
+            .setSingleChoiceItems(adlar, if (kalan > 0) -1 else 0) { dlg, i ->
+                val dk = Uyku.SURELER[i]
+                Uyku.kur(dk) { uykuVakti() }
+                toast(if (dk == 0) "Uyku zamanlayıcısı kapalı" else "Müzik ve video $dk dakika sonra duracak")
+                dlg.dismiss()
+            }
+            .setNegativeButton("Vazgeç", null)
+            .show()
+    }
+
+    /** Süre doldu: çalan her şey durur, ekran kapanabilir. */
+    private fun uykuVakti() {
+        if (closed) return
+        playingTab?.m?.post(JSONObject().put("t", "vid").put("a", "dur"))
+        try { MediaService.media?.pause() } catch (_: Exception) {}
+        MediaService.playing = false
+        MediaService.stop(this)
+        keepScreenOn(false)
+        renderNowPlaying()
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()

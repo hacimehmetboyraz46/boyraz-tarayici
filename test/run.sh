@@ -119,10 +119,12 @@ muzik|ytm|tvm|yedek|acilis)
     hazir; sleep 4; adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $PKG/.MainActivity --ez tv false --es ext $EXT --ez medyasiz true | grep TotalTime; sleep 8
     go $SP/muzik.html; sleep 12; echo "=== 1 caliyor"; ms; gms; key 3; sleep 2; adb shell cmd statusbar expand-notifications; sleep 3; shot 1-bildirim; adb shell cmd statusbar collapse
     tus pause 4; gms 3; tus play 4; gms 3; adb shell input keyevent 79; sleep 4; echo "=== kulaklik durdur"; ms; gms 2; adb shell input keyevent 79; sleep 4; echo "=== kulaklik oynat"; ms; gms 2
-    adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; for n in 1 2 3; do bas Menü && break; done; sleep 2; bas "Uyku zaman"; sleep 2; bas "30 dakika"; sleep 2; key 3; echo "=== zamanlayici kuruldu"; ms; sleep 34; echo "=== sure doldu"; ms; gms 3; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; shot 2-doldu
+    adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; adb shell input tap 277 614; sleep 3; bas "Uyku zaman" || adb shell input tap 146 499; sleep 3; shot 2-secenek; bas "30 dakika" || adb shell input tap 160 308; sleep 2; key 3; echo "=== zamanlayici kuruldu"; ms; sleep 34; echo "=== sure doldu"; ms; gms 3; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; shot 3-doldu
   elif [ $SEN = acilis ]; then
     hazir; sleep 4
-    for i in 1 2 3 4 5 6 7 8; do U=$SP/muzik.html; [ $((i%2)) = 0 ] && U="https://music.youtube.com/watch?v=dQw4w9WgXcQ&n=$i"; adb shell am force-stop $PKG; sleep 2; echo "=== $i $U"; go "$U"; sleep 22; ms | head -3 | cut -c1-120; gms 14; done
+    for i in 1 2 3 4; do U="https://music.youtube.com/watch?v=dQw4w9WgXcQ&n=$i"; [ $i = 3 ] && U="https://music.youtube.com/watch?v=lYBUbBu4W08"; [ $i = 4 ] && U="https://music.youtube.com/watch?v=dQw4w9WgXcQ&n=4"
+      adb shell am force-stop $PKG; sleep 2; echo "=== $i $U"; go "$U"; sleep 22; shot $i-a; gms 6; byz 24; adb logcat -d -s BOYRAZ:I | grep olcum | tail -1 | cut -c1-330
+      adb logcat -d -s BOYRAZ:I | grep -q '"playing"' || { echo "   calmadi, dokunuluyor"; adb logcat -c; adb shell input tap 160 392; sleep 15; shot $i-b; byz 24; adb logcat -d -s BOYRAZ:I | grep olcum | tail -1 | cut -c1-330; }; done
   elif [ $SEN = muzik ]; then
     hazir; sleep 5; go $SP/muzik.html; sleep 12; echo "=== 1"; ms; shot 1-sayfa
     key 3; sleep 2; adb shell cmd statusbar expand-notifications; sleep 3; shot 2-bildirim; echo "=== 2 sarma"; bas media_progress_bar 70 || bas progress 70; sleep 3; ms; adb shell cmd statusbar collapse; sleep 1

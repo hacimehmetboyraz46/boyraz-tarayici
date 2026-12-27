@@ -45,11 +45,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { no: "muzik", sen: muzik, motor: 162, ek: all, api: 34, skin: "" }
           - { no: "yedek", sen: yedek, motor: 162, ek: all, api: 34, skin: "" }
-          - { no: "acilis a", sen: acilis, motor: 162, ek: all, api: 34, skin: "" }
-          - { no: "acilis b", sen: acilis, motor: 162, ek: all, api: 34, skin: "" }
-          - { no: "tvm", sen: tvm, motor: 162, ek: all, api: 34, skin: "-skin 1280x720" }
+          - { no: "engel a", sen: acilis, motor: 162, ek: all, api: 34, skin: "" }
+          - { no: "engel b", sen: acilis, motor: 162, ek: all, api: 34, skin: "" }
+          - { no: "engel c", sen: acilis, motor: 162, ek: all, api: 34, skin: "" }
+          - { no: "yok a", sen: acilis, motor: 162, ek: bg, api: 34, skin: "" }
+          - { no: "yok b", sen: acilis, motor: 162, ek: bg, api: 34, skin: "" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

@@ -142,6 +142,74 @@
     }, 120);
   }
 
+  // 4) YouTube Music: geri ve ev tuşu uygulamadaki gibi adım adım döner.
+  // Açık menü → "Sıradaki" listesi → şarkı ekranı (alta küçülür, müzik sürer) → önceki sayfa → Music ana sayfası.
+  const muzik = (() => {
+    const bul = (s) => document.querySelector(s);
+    const gor = (e) => {
+      const r = e.getBoundingClientRect(), c = getComputedStyle(e);
+      return r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth &&
+        c.visibility !== "hidden" && c.display !== "none";
+    };
+    const ham = (e) => e.wrappedJSObject || e; // sayfanın kendi nesnesi (kapatma işlevi orada)
+    const hal = () => { const l = bul("ytmusic-app-layout"); return (l && l.getAttribute("player-ui-state")) || ""; };
+    const anaSayfa = () => location.pathname === "/";
+
+    function ustKat() {
+      const l = document.querySelectorAll("tp-yt-iron-dropdown, tp-yt-paper-dialog, ytmusic-dialog, tp-yt-app-drawer[opened]:not([persistent])");
+      const e = [...l].filter(gor).pop();
+      if (!e) return false;
+      try { ham(e).close(); } catch (x) {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true }));
+      }
+      return true;
+    }
+    function listeyiKapat() {
+      const e = bul("ytmusic-player-page #top-player-bar .middle-controls");
+      if (e) e.click();
+      setTimeout(() => { if (hal() === "MINIPLAYER_IN_PLAYER_PAGE") kucult(); }, 700);
+    }
+    function kucult() {
+      const l = document.querySelectorAll("ytmusic-player-page #collapse-button button, ytmusic-player-page #collapse-button, ytmusic-player-bar .toggle-player-page-button");
+      const e = [...l].find(gor) || l[0];
+      if (e) e.click();
+      return !!e;
+    }
+    // Şarkı ekranı geçmişte ayrı adım olarak durur; ona dönmek çaları yeniden açardı, o yüzden atlanır.
+    function onceki() {
+      const n = window.navigation;
+      if (!n || !n.entries || !n.currentEntry) return 0;
+      const l = n.entries(), i = n.currentEntry.index;
+      for (let k = i - 1; k >= 0; k--) {
+        const u = new URL(l[k].url || "about:blank");
+        if (u.pathname !== "/watch" && u.href !== location.href) return k - i;
+      }
+      return 0;
+    }
+    function anaSayfayaGit() {
+      const e = bul('ytmusic-nav-bar a[href="/"], ytmusic-nav-bar .left-content a, ytmusic-pivot-bar-item-renderer');
+      if (e) e.click(); else location.assign("/");
+    }
+
+    /** Bir adım geri; ev=true ise doğrudan Music ana sayfası. Gidecek yer kalmadıysa false. */
+    return (ev) => {
+      const acik = /^(PLAYER_PAGE_OPEN|MINIPLAYER_IN_PLAYER_PAGE|FULLSCREEN)$/.test(hal());
+      if (ustKat() && !ev) return true;
+      if (ev) {
+        if (!acik && anaSayfa()) return false;
+        if (acik) kucult();
+        setTimeout(() => { if (!anaSayfa()) anaSayfayaGit(); }, acik ? 400 : 0);
+        return true;
+      }
+      if (hal() === "MINIPLAYER_IN_PLAYER_PAGE") { listeyiKapat(); return true; }
+      if (acik && kucult()) return true;
+      if (anaSayfa()) return false;
+      const n = onceki();
+      if (n) history.go(n); else anaSayfayaGit();
+      return true;
+    };
+  })();
+
   if (top === self && /^(www|m|music)\.youtube\.com$/.test(location.hostname)) for (const ms of [300, 4000]) setTimeout(() => {
     const w = window.wrappedJSObject, n = performance.getEntriesByType("navigation")[0] || {}, d = Object.getOwnPropertyDescriptor(w, "ytInitialPlayerResponse");
     sendNative({ t: "tuzak", ms: ms, var: !!(d && d.get), tur: n.type, bekle: Math.round((n.responseStart || 0) - (n.fetchStart || 0)), an: Math.round(performance.now()) });
@@ -156,6 +224,9 @@
       const ad = (e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + "." + String(e.getAttribute("class") || "").split(/\s+/).filter((c) => !/^(style-scope|ytmusic-|yt-spec|tp-yt)/.test(c) || /button|sheet|panel|player/.test(c)).slice(0, 5).join(".");
       if (is === "tikla") { const l = [...document.querySelectorAll(sec)].filter(gor); yaz("tikla", sec + " bulunan=" + l.length + (l[+sira || 0] ? " " + ad(l[+sira || 0]) : "")); if (l[+sira || 0]) l[+sira || 0].click(); return; }
       if (is === "yer") { const e = [...document.querySelectorAll(sec)].filter(gor)[+sira || 0]; if (!e) return yaz("YER", "yok"); const r = e.getBoundingClientRect(), d = devicePixelRatio; return yaz("YER", Math.round((r.left + r.width / 2) * d) + " " + Math.round((r.top + r.height / 2) * d) + " " + ad(e)); }
+      if (is === "isim") { const e = document.querySelector(sec); if (!e) return yaz("isim", sec + " yok"); const w = e.wrappedJSObject || e, l = new Set(); for (let o = w, n = 0; o && n < 8; o = Object.getPrototypeOf(o), n++) for (const k of Object.getOwnPropertyNames(o)) if (/coll|mini|expan|tab|page|swip|bar|toggle|close|open|home|navig|dispatch|store/i.test(k)) l.add(k); return yaz("isim", sec + ": " + [...l].join(" ")); }
+      if (is === "bag") return yaz("bag", [...document.querySelectorAll("ytmusic-nav-bar a, ytmusic-pivot-bar-item-renderer, ytmusic-logo a")].map((e) => e.tagName + " " + e.getAttribute("href") + " " + (e.getAttribute("aria-label") || e.title || e.textContent.trim().slice(0, 20)) + " gor=" + gor(e)).join(" | "));
+      if (is === "gecmis") { const n = window.navigation; return yaz("gecmis", n && n.entries ? n.currentEntry.index + " / " + [...n.entries()].map((x) => x.url.replace("https://music.youtube.com", "").slice(0, 40)).join(" , ") : "navigation YOK"); }
       const v = document.querySelector("video"), L = document.querySelector("ytmusic-app-layout"), P = document.querySelector("ytmusic-player-page"), B = document.querySelector("ytmusic-player-bar"), N = document.querySelector("ytmusic-pivot-bar-renderer");
       yaz("genel", sec + " " + location.href + " gecmis=" + history.length + " durum=" + JSON.stringify(history.state || 0).slice(0, 300) + " kay=" + scrollY + " ekran=" + W + "x" + H + " v=" + (v ? v.paused + "/" + v.currentTime.toFixed(1) : "yok"));
       yaz("duzen", nit(L)); if (P) yaz("calar", kutu(P) + " gor=" + gor(P) + " " + nit(P)); if (B) yaz("cubuk", kutu(B) + " gor=" + gor(B) + " " + nit(B));
@@ -184,7 +255,15 @@
   if (top === self) {
     try {
       const port = browser.runtime.connectNative("boyraz");
-      port.onMessage.addListener((msg) => { if (msg && msg.t === "sonda") sonda(msg.k); if (msg && msg.t === "vid") vidCmd(msg, port); });
+      port.onMessage.addListener((msg) => {
+        if (msg && msg.t === "sonda") sonda(msg.k);
+        if (msg && msg.t === "vid") vidCmd(msg, port);
+        if (msg && msg.t === "muzik") {
+          let ok = false;
+          try { ok = muzik(msg.ev); } catch (e) {}
+          port.postMessage({ t: "muzik", no: msg.no, ok: ok });
+        }
+      });
     } catch (e) {}
   }
 })();

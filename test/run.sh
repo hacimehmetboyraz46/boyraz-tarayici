@@ -108,26 +108,28 @@ eskitv)
   done ;;
 mz|mztv)
   [ $SEN = mz ] && { adb shell wm size 720x1600; adb shell wm density 320; sleep 3; }
-  s(){ adb logcat -c; adb shell am start -n $PKG/.MainActivity --es sonda "$(printf %s "$1" | base64 -w0)" >/dev/null 2>&1; sleep ${2:-3}; adb logcat -d -s BOYRAZ:I | tr -d '\r' | grep '"t":"sonda"' | sed 's/^.*mesaj //' | cut -c1-1900; }
-  dok(){ echo "=== $1"; s "dok|$1|$2"; shot "$1"; }
-  dokun(){ XY=$(s "yer|$1|$2" 2 | grep -o '"s":"[0-9]* [0-9]* [^"]*' | cut -c6-); echo "   dokun $1 -> $XY"; read x y z <<< "$XY"; [ -n "$y" ] && adb shell input tap $x $((y+UST)); sleep ${3:-3}; }
-  geri(){ adb logcat -c; key 4; sleep 3; echo "=== GERI $1"; shot "$1"; s "dok|$1|kisa"; }
-  hazir(){ for i in $(seq 1 40); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -q 'ublock ready' && break; done; }
-  UST=48; [ $SEN = mztv ] && UST=88
-  adb shell am start -W -n $PKG/.MainActivity --ez tv $TV --es ext $EXT | grep TotalTime; [ $SEN = mz ] && hazir; sleep 15
-  go "https://music.youtube.com/"; sleep 18; dok a1-ana
-  s 'tikla|ytmusic-two-row-item-renderer a|0' 7; dok a2-liste
-  s 'tikla|ytmusic-responsive-list-item-renderer ytmusic-play-button-renderer, ytmusic-responsive-list-item-renderer .title a, ytmusic-responsive-list-item-renderer|0' 9; dok a3-calar
-  dokun 'ytmusic-player-page tp-yt-paper-tab, ytmusic-player-page [role=tab]' 0 4; dok a4-siradaki
-  for g in 1 2 3 4; do geri a5-geri$g; done
-  adb shell am force-stop $PKG; sleep 2; go "https://music.youtube.com/watch?v=dQw4w9WgXcQ"; sleep 24; dok b1-soguk
-  dokun 'ytmusic-player-page tp-yt-paper-tab, ytmusic-player-page [role=tab]' 0 4; dok b2-siradaki
-  geri b3-geri; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 1; key 4; sleep 3
-  dokun 'ytmusic-player-page tp-yt-paper-tab, ytmusic-player-page [role=tab]' 0 4; dok b4-tekrar
-  if [ $SEN = mz ]; then adb shell input tap 98 138; else s 'tikla|.toggle-player-page-button|0'; fi; sleep 4; dok b5-kucult
-  s 'tikla|ytmusic-pivot-bar-item-renderer, ytmusic-guide-entry-renderer a|1' 6; dok b6-kesfet
-  s 'tikla|ytmusic-menu-renderer button, ytmusic-player-bar .menu button|0' 4; dok b7-menu
-  geri b8-geri
+  bas(){ for n in 1 2 3; do adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; XY=$(adb shell cat /sdcard/u.xml 2>/dev/null | tr '>' '\n' | grep -m1 -E "(text|content-desc|resource-id)=\"[^\"]*$1" | grep -oE 'bounds="[^"]*"' | tr -c '0-9' ' '); [ -n "$XY" ] && break; sleep 1; done
+    read a b c e <<< "$XY"; [ -z "$e" ] && { echo "   bulunamadi: $1"; return 1; }; adb shell input tap $((a+(c-a)*${2:-50}/100)) $(((b+e)/2)); echo "   basildi: $1 ($a $b $c $e)"; }
+  s(){ adb logcat -c; adb shell am start -n $PKG/.MainActivity --es sonda "$(printf %s "$1" | base64 -w0)" >/dev/null 2>&1; sleep ${2:-3}; adb logcat -d -s BOYRAZ:I | tr -d '\r' | grep '"sonda"\|EKRAN' | sed 's/^.*mesaj //; s/^.*EKRAN/EKRAN/' | cut -c1-1900; }
+  kisa(){ s "dok|$1|kisa" 2 | sed 's/\\\//\//g' | grep -oE 'EKRAN .*|https://music[^ ]*|v=(true|false)/[0-9.]*|player-ui-state=[A-Z_]*' | sort -u | tr '\n' ' '; echo; }
+  dokun(){ XY=$(s "yer|$1|$2" 2 | grep -o '"s":"[0-9]* [0-9]* [^"]*' | cut -c6-); echo "   dokun $1 -> $XY"; read x y z <<< "$XY"; [ -n "$y" ] && adb shell input tap $x $((y+UST)); sleep ${3:-4}; }
+  geri(){ adb logcat -c; adb shell input keyevent 4; sleep 2.5; shot "$1"; echo "=== GERI $1 (beklenen: $2)"; kisa $1; }
+  bak(){ shot "$1"; echo "=== $1"; kisa $1; }
+  UST=48; [ $SEN = mztv ] && UST=88; SEKME='ytmusic-player-page tp-yt-paper-tab, ytmusic-player-page [role=tab]'; KUTU='ytmusic-two-row-item-renderer a.image-wrapper, ytmusic-two-row-item-renderer a'; CUBUK='ytmusic-player-bar .middle-controls'
+  adb shell am start -W -n $PKG/.MainActivity --ez tv $TV --es ext $EXT | grep TotalTime; [ $SEN = mz ] && for i in $(seq 1 40); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -q 'ublock ready' && break; done; sleep 15
+  go "https://music.youtube.com/watch?v=dQw4w9WgXcQ"; sleep 24; bak 01-sarki
+  s 'isim|ytmusic-player-page'; s 'isim|ytmusic-app-layout'; s 'isim|ytmusic-search-box'; s 'isim|ytmusic-app'; s bag
+  dokun "$SEKME" 0; bak 02-liste
+  if [ "$EXT" = dene ]; then
+    for d in 'ytmusic-player-page #top-player-bar .middle-controls' 'ytmusic-player-page #top-player-bar' 'ytmusic-player-page #top-player-bar .mweb-thumbnail-image-wrapper' 'ytmusic-player-page tp-yt-paper-tab.iron-selected' 'ytmusic-player-page #collapse-button button' 'ytmusic-player-page #collapse-button'; do
+      echo "--- tikla: $d"; s "tikla|$d|0" 2 | grep tikla; kisa x; dokun "$SEKME" 0; kisa x; done
+    echo "--- gercek dokunma"; dokun "$CUBUK" 0; kisa x; dokun "$SEKME" 0; echo "--- kaydirma"; adb shell input swipe 200 90 200 900 250; sleep 2; kisa x; shot 03-kaydirma
+  fi
+  geri 03-geri "sarki ekrani"; geri 04-geri "kucuk calar + /"; dokun "$KUTU" 0 7; bak 05-liste; geri 06-geri "/"
+  dokun "$KUTU" 1 7; bak 07-liste; dokun "$CUBUK" 0; bak 08-calar; geri 09-geri "liste + kucuk calar"; s gecmis; geri 10-geri "/"; s gecmis
+  dokun 'ytmusic-two-row-item-renderer ytmusic-menu-renderer button, ytmusic-responsive-list-item-renderer ytmusic-menu-renderer button' 0 3; bak 11-menu; geri 12-geri "menu kapali, /"; geri 13-geri "BOYRAZ-ANA"
+  adb shell input keyevent 4; sleep 3; bak 14-donus; dokun "$KUTU" 0 7; dokun "$CUBUK" 0; bak 15-calar
+  bas btnHome; sleep 4; bak 16-ev; bas btnHome; sleep 3; bak 17-ev2
   adb logcat -b crash -d | cut -c1-200 | head -20 ;;
 muzik|ytm|tvm|yedek|acilis|reklam)
   ms(){ adb shell dumpsys media_session | tr -d '\r' | grep -A24 'boyraz.tarayici/Boyraz' | grep -E 'active=|state=P|metadata:' | sed 's/^ *//' | cut -c1-260 | sed 's/^/   ms /'; }

@@ -209,7 +209,8 @@ class MainActivity : Activity() {
         MediaService.sayfaya = sayfaya
         MediaService.onKomut = arkaKomut
 
-        if (!handleIntent(intent)) {
+        kullaniciIstedi = handleIntent(intent)
+        if (!kullaniciIstedi) {
             if (resume) showBrowser() else showHome()
         }
         if (!getSharedPreferences("app", MODE_PRIVATE).getBoolean("introSeen", false)) showIntro()
@@ -381,7 +382,7 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleIntent(intent)
+        if (handleIntent(intent)) kullaniciIstedi = true
     }
 
     override fun onPause() {
@@ -435,8 +436,10 @@ class MainActivity : Activity() {
     private var calmaSonu = 0L
     private var cikisAni = 0L // onStop geç gelebilir; çıkış anı onPause'da tutulur
 
+    private var kullaniciIstedi = false // açılıştan beri ekrana dokundu ya da bağlantı açtı
+
     /** Uygulama açılınca kendiliğinden süren şarkı daha yeni başlamış; kullanıcı dinlemeden çıkıyor. */
-    private fun yeniKendiBasladi() = cikisAni - calmaBasi < 5_000 && cikisAni - sayfayaDokundu > 10_000
+    private fun yeniKendiBasladi() = !kullaniciIstedi && cikisAni - calmaBasi < 5_000
 
     private val arkaSustur = Runnable {
         if (stopped && !MediaService.playing && !pagePlaying) {
@@ -478,6 +481,8 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        // Kaydırarak çıkma hareketi UP değil CANCEL ile biter; o, sayfaya dokunmak sayılmaz.
+        if (ev.actionMasked == MotionEvent.ACTION_UP) kullaniciIstedi = true
         if (!isTv && ev.actionMasked == MotionEvent.ACTION_UP && browser.visibility == View.VISIBLE) {
             val r = Rect()
             if (webFrame.getGlobalVisibleRect(r) && r.contains(ev.x.toInt(), ev.y.toInt())) {

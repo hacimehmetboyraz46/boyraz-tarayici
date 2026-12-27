@@ -1315,6 +1315,9 @@ class MainActivity : Activity() {
             }
         }
 
+        /** Çalan şey bitti ya da açılamadı: bildirim "çalıyor"da takılı kalmasın. */
+        override fun onStop(session: GeckoSession, mediaSession: MediaSession) = onPause(session, mediaSession)
+
         override fun onPause(session: GeckoSession, mediaSession: MediaSession) {
             MediaService.playing = false
             if (!(isTv && stopped)) MediaService.refresh(this@MainActivity)

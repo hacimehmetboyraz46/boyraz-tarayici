@@ -27,7 +27,7 @@ panel(){ adb shell cmd statusbar expand-notifications; sleep 3; shot $1; adb she
 case $SEN in
 muzik)
   adb shell am start -W -n $PKG/.MainActivity --es ext bg | grep TotalTime; sleep 8; shot 1-ana
-  EXT=bg; go "$SP/muzik.html"; sleep 8; uid Cal; sleep 5; oturum calarken; shot 2-sayfa; panel 3-panel
+  EXT=bg; curl -s -o /dev/null -w "sunucu %{http_code}\n" http://localhost:8000/muzik.html; for n in 1 2; do go "$SP/muzik.html?$n"; sleep 10; logs 30; shot 1-sayfa$n; adb shell input tap 120 200; sleep 4; done; logs 12; oturum calarken; shot 2-sayfa; panel 3-panel
   adb shell cmd media_session dispatch next; sleep 4; oturum sonraki
   adb shell input keyevent 3; sleep 3; adb shell cmd media_session dispatch next; sleep 4; oturum arkada-sonraki
   adb shell cmd media_session dispatch pause; sleep 3; oturum durdu; adb shell cmd media_session dispatch play; sleep 3; oturum devam
@@ -44,13 +44,13 @@ canli)
   olc(){ adb logcat -d -v time | tr -d '\r' | grep -E 'BYZ |olay|olcum' | sed 's/^[0-9-]* //; s/\.[0-9]* I.[A-Za-z]* *([ 0-9]*)//' | cut -c1-330 | tail -${1:-14}; }
   adb shell am start -W -n $PKG/.MainActivity --es ext $EXT | grep TotalTime; for i in $(seq 1 40); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -q 'ublock ready' && break; done; sleep 18
   uid Müzik; sleep 3; uid HAYIR; uid Hayır; sleep 15; shot 1-muzik; olc 4
-  for k in 1 2 3; do
-    go "https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVMdQw4w9WgXcQ&n=$k"; sleep 12; shot $k-a
-    adb logcat -d -s BOYRAZ:I | grep olcum | tail -1 | grep -q '"p":false' || { adb shell cmd media_session dispatch play; uid Play; uid Oynat; }
-    sleep 22; shot $k-b; echo "=== $k"; olc 30; oturum $k
+  for k in 1 2 3 4 5; do
+    go "https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVMdQw4w9WgXcQ&n=$k"; sleep 16; echo "=== $k"; olc 30 | grep -v olcum; oturum $k
+    ONAR=$(adb logcat -d | grep -c 'BYZ onar'); echo "onarim=$ONAR"; [ "$ONAR" -gt 0 ] && break
   done
   panel 4-panel; adb shell input keyevent 3; sleep 3; adb logcat -c
-  adb shell cmd media_session dispatch next; sleep 30; echo "=== arkada sonraki"; olc 24; oturum arkada; adb shell am start -n $PKG/.MainActivity; sleep 3; shot 5-sonraki
+  adb shell cmd media_session dispatch next; sleep 12; echo "=== arkada sonraki"; olc 6; oturum arkada
+  adb logcat -c; adb shell cmd media_session dispatch previous; sleep 14; echo "=== arkada onceki"; olc 14; oturum onceki; adb shell am start -n $PKG/.MainActivity; sleep 3; shot 5-sonra
   adb logcat -b crash -d | cut -c1-200 | head -20 ;;
 hiz)
   visit 1-ilk-google https://www.google.com 120

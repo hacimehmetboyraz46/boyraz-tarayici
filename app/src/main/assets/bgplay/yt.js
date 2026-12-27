@@ -103,6 +103,15 @@
     mp.loadVideoById(id, yer);
   }
 
+  // Yeniden yükleme, YouTube Music'in bildirimdeki önceki/sonraki düğmelerini siliyor; son geçerli olanlar kalsın.
+  if (MUZIK && window.MediaSession) {
+    const asil = MediaSession.prototype.setActionHandler;
+    MediaSession.prototype.setActionHandler = function (ad, is) {
+      if (!is && (ad === "nexttrack" || ad === "previoustrack")) return;
+      return asil.call(this, ad, is);
+    };
+  }
+
   JSON.stringify = new Proxy(JSON.stringify, {
     apply(f, t, a) {
       try {

@@ -98,6 +98,8 @@ class MediaService : Service() {
             konumla(0.0, 0.0, 1.0)
         }
 
+        /** Motor çalan medyayı bildirmediyse komut doğrudan sayfaya gider: true = oynat, false = durdur. */
+        var sayfaya: ((Boolean) -> Unit)? = null
         var onStopRequested: (() -> Unit)? = null
         /** Uygulama son uygulamalardan kaydırılıp kapatıldı. */
         var onAppClosed: (() -> Unit)? = null
@@ -147,12 +149,12 @@ class MediaService : Service() {
     private fun komut(a: String?) {
         val m = media
         when (a) {
-            A_PLAY -> if (m != null) { m.play(); playing = true }
-            A_PAUSE -> if (m != null) { m.pause(); playing = false }
+            A_PLAY -> { if (m != null) m.play() else sayfaya?.invoke(true); playing = true }
+            A_PAUSE -> { if (m != null) m.pause() else sayfaya?.invoke(false); playing = false }
             A_NEXT -> m?.nextTrack()
             A_PREV -> m?.previousTrack()
             A_STOP -> {
-                m?.pause()
+                if (m != null) m.pause() else sayfaya?.invoke(false)
                 playing = false
                 onStopRequested?.invoke()
                 servis = null
@@ -229,9 +231,8 @@ class MediaService : Service() {
             .setLargeIcon(kapak)
             .setContentIntent(open)
             .setOngoing(playing)
-            // Sayfa medya bilgisini vermiyorsa düğmeler çalışmaz; o zaman bildirime basınca uygulama açılır.
             .apply {
-                if (media != null) {
+                if (media != null || sayfaya != null) {
                     if (onceki) addAction(dugme(R.drawable.ic_prev, "Önceki", A_PREV, 5))
                     addAction(
                         if (playing) dugme(R.drawable.ic_pause, "Duraklat", A_PAUSE, 2)
@@ -274,6 +275,6 @@ class MediaService : Service() {
                 .addCustomAction(PlaybackState.CustomAction.Builder(A_STOP, "Kapat", R.drawable.ic_stop).build())
                 .build()
         )
-        oturum.isActive = media != null
+        oturum.isActive = media != null || sayfaya != null
     }
 }

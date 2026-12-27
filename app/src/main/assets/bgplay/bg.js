@@ -32,7 +32,8 @@
       browser.runtime.sendNativeMessage("boyraz", { t: t, title: (top === self ? document.title : "") });
     } catch (e) {}
   }
-  document.addEventListener("playing", () => send("play"), true);
+  let sonCalan = null;
+  document.addEventListener("playing", (e) => { sonCalan = e.target; send("play"); }, true);
   const onStop = () => setTimeout(() => { if (!anyPlaying()) send("pause"); }, 300);
   document.addEventListener("pause", onStop, true);
   document.addEventListener("ended", onStop, true);
@@ -102,6 +103,16 @@
   }
   function vidCmd(msg, port) {
     if (msg.a === "durum") return vidDurum(port);
+    // Uyku zamanlayıcısı ve bildirim düğmeleri: yalnız ses çalan sayfada da çalışır.
+    if (msg.a === "dur") {
+      for (const m of document.querySelectorAll("video,audio")) if (!m.paused) m.pause();
+      return;
+    }
+    if (msg.a === "cal") {
+      const m = sonCalan && sonCalan.isConnected ? sonCalan : pickVideo();
+      if (m) m.play().catch(() => {});
+      return;
+    }
     const v = pickVideo();
     if (!v) { try { port.postMessage({ t: "vidres", ok: false }); } catch (e) {} return; }
     try {
@@ -110,9 +121,6 @@
         v.currentTime = Math.max(0, Math.min(d - 0.5, v.currentTime + (msg.s || 0)));
       } else if (msg.a === "toggle") {
         if (v.paused) v.play(); else v.pause();
-      } else if (msg.a === "dur") { // uyku zamanlayıcısı
-        for (const m of document.querySelectorAll("video,audio")) if (!m.paused) m.pause();
-        return;
       }
     } catch (e) {}
     setTimeout(() => {

@@ -1,7 +1,7 @@
 #!/bin/bash
 which convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null 2>&1
 # $1=senaryo (hiz|kumanda|youtube|telefon)  $2=apk  $3=işlemci kotası (yüzde, 0=sınırsız)
-SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|motorlar|yol|guncel|sure|care|ileri|muzik|ytm|yedek|acilis) TV=false;; esac; EXT=${EXT:-all}
+SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|motorlar|yol|guncel|sure|care|ileri|muzik|ytm|yedek|acilis|reklam) TV=false;; esac; EXT=${EXT:-all}
 adb wait-for-device; adb shell cat /proc/meminfo | head -3
 adb install -r -g "$APK" || exit 1
 adb shell settings put secure immersive_mode_confirmations confirmed; adb logcat -G 16M; adb shell settings put global hide_error_dialogs 1; adb logcat -c
@@ -106,7 +106,7 @@ eskitv)
     go $u; sleep 20; echo "=== biz-$n"; shot biz-$n; tum
     adb logcat -c; adb shell am start -n org.chromium.webview_shell/.WebViewBrowserActivity -a android.intent.action.VIEW -d $u | tail -1; sleep 20; echo "=== duz-$n"; shot duz-$n; tum 8
   done ;;
-muzik|ytm|tvm|yedek|acilis)
+muzik|ytm|tvm|yedek|acilis|reklam)
   ms(){ adb shell dumpsys media_session | tr -d '\r' | grep -A24 'boyraz.tarayici/Boyraz' | grep -E 'active=|state=P|metadata:' | sed 's/^ *//' | cut -c1-260 | sed 's/^/   ms /'; }
   bas(){ for n in 1 2 3; do adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; XY=$(adb shell cat /sdcard/u.xml 2>/dev/null | tr '>' '\n' | grep -m1 -E "(text|content-desc|resource-id)=\"[^\"]*$1" | grep -oE 'bounds="[^"]*"' | tr -c '0-9' ' '); [ -n "$XY" ] && break; sleep 1; done
     read a b c e <<< "$XY"; [ -z "$e" ] && { echo "   bulunamadi: $1"; return 1; }; adb shell input tap $((a+(c-a)*${2:-50}/100)) $(((b+e)/2)); echo "   basildi: $1 ($a $b $c $e)"; }
@@ -120,6 +120,12 @@ muzik|ytm|tvm|yedek|acilis)
     go $SP/muzik.html; sleep 12; echo "=== 1 caliyor"; ms; gms; key 3; sleep 2; adb shell cmd statusbar expand-notifications; sleep 3; shot 1-bildirim; adb shell cmd statusbar collapse
     tus pause 4; gms 3; tus play 4; gms 3; adb shell input keyevent 79; sleep 4; echo "=== kulaklik durdur"; ms; gms 2; adb shell input keyevent 79; sleep 4; echo "=== kulaklik oynat"; ms; gms 2
     adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; adb shell input tap 277 614; sleep 3; bas "Uyku zaman" || adb shell input tap 146 499; sleep 3; shot 2-secenek; bas "30 dakika" || adb shell input tap 160 308; sleep 2; key 3; echo "=== zamanlayici kuruldu"; ms; sleep 34; echo "=== sure doldu"; ms; gms 3; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; shot 3-doldu
+  elif [ $SEN = reklam ]; then
+    tur(){ for i in 1 2 3 4; do V=dQw4w9WgXcQ; [ $((i%2)) = 0 ] && V=kJQP7kiw5Fk; adb shell am force-stop $PKG; sleep 2; go "https://music.youtube.com/watch?v=$V&n=$1$i" >/dev/null; sleep 24; shot $1-$i
+      L=$(adb logcat -d -v time -s BOYRAZ:I | tr -d '\r'); echo "=== SONUC $1 $i $V reklam=$(echo "$L" | grep '"o":"playing"' | grep -c '"rek":true') sarki=$(echo "$L" | grep '"o":"playing"' | grep -c '"rek":false') rozet=$(echo "$L" | grep -o 'UBO rozet [0-9]*' | tail -1 | grep -o '[0-9]*') hazir=$(echo "$L" | grep -c 'ublock ready') bot=$(echo "$L" | grep -cE 'Bot olmad|google.com.{1,3}sorry')"; done; }
+    EXT=bg; tur engelsiz
+    adb shell pm clear $PKG; EXT=all; adb logcat -c; adb shell am start -W -n $PKG/.MainActivity --ez tv false --es ext all | grep TotalTime; D=$SECONDS; hazir; echo "=== uBlock kuruldu: $((SECONDS-D)) sn"; sleep 4; tur hemen
+    adb shell am force-stop $PKG; sleep 1; adb shell am start -n $PKG/.MainActivity --ez tv false --es ext all >/dev/null; sleep 150; tur oturmus
   elif [ $SEN = acilis ]; then
     hazir; sleep 4
     for i in 1 2 3 4; do U="https://music.youtube.com/watch?v=dQw4w9WgXcQ&n=$i"; [ $i = 3 ] && U="https://music.youtube.com/watch?v=lYBUbBu4W08"; [ $i = 4 ] && U="https://music.youtube.com/watch?v=dQw4w9WgXcQ&n=4"

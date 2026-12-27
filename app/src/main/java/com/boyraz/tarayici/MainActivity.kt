@@ -948,6 +948,7 @@ class MainActivity : Activity() {
         ) {
             val t = tabOf(session) ?: return
             val n = parseBadge(action.badgeText)
+            android.util.Log.i("BOYRAZ", "UBO rozet $n")
             val add = if (n >= t.badge) n - t.badge else n
             t.badge = n
             if (add > 0) {

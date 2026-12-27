@@ -1,7 +1,7 @@
 #!/bin/bash
 which convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null 2>&1
 # $1=senaryo (hiz|kumanda|youtube|telefon)  $2=apk  $3=işlemci kotası (yüzde, 0=sınırsız)
-SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|motorlar|yol|guncel|sure|care|ileri) TV=false;; esac; EXT=${EXT:-all}
+SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|motorlar|yol|guncel|sure|care|ileri|muzik|canli) TV=false;; esac; EXT=${EXT:-all}
 adb wait-for-device; adb shell cat /proc/meminfo | head -3
 adb install -r -g "$APK" || exit 1
 adb shell settings put secure immersive_mode_confirmations confirmed; adb logcat -G 16M; adb logcat -c
@@ -20,7 +20,38 @@ wait_page(){ for i in $(seq 1 $(( $1 * 2 ))); do sleep 0.5; adb logcat -d -s BOY
 visit(){ echo "=== $1 $2 cpu=$CPU"; T0=$(date +%s%N); go "$2"; wait_page $3; echo "süre: $(( ($(date +%s%N) - T0)/100000000 )) x0.1 sn"; sleep ${4:-4}; shot $1; logs ${5:-40}; adb shell cat /proc/meminfo | grep MemAvail; }
 step(){ echo "=== $1"; sleep ${2:-3}; shot $1; logs ${3:-30}; adb logcat -c; }
 node "$(dirname "$0")/sunucu.js" >/dev/null 2>&1 & SUN=$!; trap "kill $SUN 2>/dev/null; true" EXIT; SP=http://10.0.2.2:8000; for i in $(seq 1 50); do curl -s -o /dev/null $(echo $SP | sed s/10.0.2.2/localhost/)/index.html && break; sleep 0.2; done
+uid(){ # ekranda yazısı $1 olan öğeye dokun
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; B=$(adb shell cat /sdcard/u.xml | tr '>' '\n' | grep -E "(text|content-desc)=\"$1\"" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' '); echo "dokun $1: $B"; set -- $B; [ -n "$4" ] && adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); }
+oturum(){ echo "-- oturum $1"; adb shell dumpsys media_session | tr -d '\r' | grep -A25 'Boyraz com.boyraz' | grep -E 'active=|state=|metadata|description' | cut -c1-300 | head -6; adb shell dumpsys activity services $PKG | grep -E 'isForeground' | head -2; }
+panel(){ adb shell cmd statusbar expand-notifications; sleep 3; shot $1; adb shell cmd statusbar collapse; sleep 1; }
 case $SEN in
+muzik)
+  adb shell am start -W -n $PKG/.MainActivity --es ext bg | grep TotalTime; sleep 8; shot 1-ana
+  EXT=bg; go "$SP/muzik.html"; sleep 8; uid Cal; sleep 5; oturum calarken; shot 2-sayfa; panel 3-panel
+  adb shell cmd media_session dispatch next; sleep 4; oturum sonraki
+  adb shell input keyevent 3; sleep 3; adb shell cmd media_session dispatch next; sleep 4; oturum arkada-sonraki
+  adb shell cmd media_session dispatch pause; sleep 3; oturum durdu; adb shell cmd media_session dispatch play; sleep 3; oturum devam
+  adb shell input keyevent 26; sleep 25; adb shell cmd media_session dispatch previous; sleep 4; oturum ekran-kapali-onceki
+  adb shell input keyevent 224; sleep 2; shot 4-kilit; adb shell wm dismiss-keyguard; sleep 2
+  panel 5-panel2; adb logcat -d -s BOYRAZ:I | grep -E '"play"|"pause"' | tail -8 | cut -c1-200
+  adb shell am start -n $PKG/.MainActivity; sleep 2; key 4; sleep 2; shot 6-ana; uid Müzik; sleep 4; shot 7-soru; uid Ekle; uid EKLE; sleep 5
+  adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER | grep boyraz
+  adb shell input keyevent 3; sleep 2; adb shell input swipe 500 1800 500 500 200; sleep 3; shot 8-uygulamalar; adb shell input keyevent 3
+  adb logcat -c; adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $PKG/.MuzikSimgesi | grep -E 'Error|Status'; sleep 5; shot 9-simgeden
+  adb shell am force-stop $PKG; sleep 2; adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $PKG/.MuzikSimgesi | grep -E 'Error|Status'; sleep 12; shot 10-soguk
+  adb logcat -d | grep -A12 'FATAL EXC' | head -40; adb logcat -b crash -d | cut -c1-200 | head -30 ;;
+canli)
+  olc(){ adb logcat -d -v time | tr -d '\r' | grep -E 'BYZ |olay|olcum' | sed 's/^[0-9-]* //; s/\.[0-9]* I.[A-Za-z]* *([ 0-9]*)//' | cut -c1-330 | tail -${1:-14}; }
+  adb shell am start -W -n $PKG/.MainActivity --es ext $EXT | grep TotalTime; for i in $(seq 1 40); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -q 'ublock ready' && break; done; sleep 18
+  uid Müzik; sleep 3; uid HAYIR; uid Hayır; sleep 15; shot 1-muzik; olc 4
+  for k in 1 2 3; do
+    go "https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVMdQw4w9WgXcQ&n=$k"; sleep 12; shot $k-a
+    adb logcat -d -s BOYRAZ:I | grep olcum | tail -1 | grep -q '"p":false' || { adb shell cmd media_session dispatch play; uid Play; uid Oynat; }
+    sleep 22; shot $k-b; echo "=== $k"; olc 30; oturum $k
+  done
+  panel 4-panel; adb shell input keyevent 3; sleep 3; adb logcat -c
+  adb shell cmd media_session dispatch next; sleep 30; echo "=== arkada sonraki"; olc 24; oturum arkada; adb shell am start -n $PKG/.MainActivity; sleep 3; shot 5-sonraki
+  adb logcat -b crash -d | cut -c1-200 | head -20 ;;
 hiz)
   visit 1-ilk-google https://www.google.com 120
   visit 2-vikipedi https://tr.wikipedia.org/wiki/Elektrik 100

@@ -45,12 +45,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { no: "sure a", sen: sure, motor: 162, ek: all }
-          - { no: "sure bg", sen: sure, motor: 162, ek: bg }
-          - { no: "ileri a", sen: ileri, motor: 162, ek: all }
-          - { no: "ileri b", sen: ileri, motor: 162, ek: all }
-          - { no: "ileri c", sen: ileri, motor: 162, ek: all }
-          - { no: "mix", sen: yol, motor: 162, ek: liste }
+          - { no: "muzik", sen: muzik, motor: 162, ek: bg }
+          - { no: "canli a", sen: canli, motor: 162, ek: all }
+          - { no: "canli b", sen: canli, motor: 162, ek: all }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

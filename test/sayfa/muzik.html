@@ -1,0 +1,10 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>Müzik denemesi</title>
+<button id=c style="font-size:40px">Cal</button><h1 id=d></h1><video id=v src="video.mp4" loop playsinline width=300></video>
+<script>
+const S=["Birinci şarkı","İkinci şarkı","Üçüncü şarkı","Dördüncü şarkı"];let i=0;
+const k=n=>{const c=document.createElement("canvas");c.width=c.height=512;const x=c.getContext("2d");x.fillStyle=["#c33","#3a3","#36c","#c83"][n];x.fillRect(0,0,512,512);x.fillStyle="#fff";x.font="300px sans-serif";x.fillText(n+1,170,360);return c.toDataURL()};
+const m=navigator.mediaSession;
+function git(n){i=(n+4)%4;d.textContent=S[i];v.src="video.mp4?"+i;v.play();m.metadata=new MediaMetadata({title:S[i],artist:"Deneme Sanatçı",album:"Albüm",artwork:[{src:k(i),sizes:"512x512",type:"image/png"}]})}
+m.setActionHandler("nexttrack",()=>git(i+1));m.setActionHandler("previoustrack",()=>git(i-1));m.setActionHandler("seekto",e=>v.currentTime=e.seekTime);
+c.onclick=()=>git(0);
+</script>

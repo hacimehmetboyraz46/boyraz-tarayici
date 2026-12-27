@@ -9,6 +9,7 @@ import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.ComponentName
 import android.content.IntentFilter
 import android.app.SearchManager
 import android.app.UiModeManager
@@ -152,6 +153,7 @@ class MainActivity : Activity() {
         private const val REQ_NOTIF = 9
         private const val REQ_STORAGE = 11
         private const val REQ_HISTORY = 12
+        private const val MUZIK_SIMGE = "com.boyraz.tarayici.MuzikSimgesi"
     }
 
     // ---------------------------------------------------------------- yaşam döngüsü
@@ -480,6 +482,13 @@ class MainActivity : Activity() {
                 Updater.cached(this)?.let { showUpdateWall(it, force = true) }
                 true
             }
+            Intent.ACTION_MAIN -> {
+                // "Boyraz Müzik" simgesi. Son uygulamalardan dönüşte kaldığı sayfa kalsın.
+                if (i.component?.className != MUZIK_SIMGE ||
+                    i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+                ) return false
+                openMusic(); true
+            }
             Intent.ACTION_VIEW -> {
                 val u = i.dataString ?: return false
                 load(u); true
@@ -660,6 +669,7 @@ class MainActivity : Activity() {
             pagePlaying = false
             MediaService.media = null
             MediaService.playing = false
+            MediaService.parcaSil()
             MediaService.stop(this)
             renderNowPlaying()
         }
@@ -1228,12 +1238,33 @@ class MainActivity : Activity() {
             MediaService.media = mediaSession
         }
 
+        override fun onFeatures(session: GeckoSession, mediaSession: MediaSession, features: Long) {
+            MediaService.ozellik[mediaSession] = features
+            if (MediaService.media === mediaSession) MediaService.refresh(this@MainActivity)
+        }
+
+        override fun onPositionState(
+            session: GeckoSession,
+            mediaSession: MediaSession,
+            state: MediaSession.PositionState,
+        ) {
+            if (MediaService.media !== mediaSession) return
+            if (MediaService.konumla(state.position, state.duration, state.playbackRate)) {
+                MediaService.refresh(this@MainActivity)
+            }
+        }
+
         override fun onDeactivated(session: GeckoSession, mediaSession: MediaSession) {
             SesOdagi.birak(this@MainActivity, mediaSession)
             if (MediaService.media === mediaSession) {
                 MediaService.media = null
                 MediaService.playing = false
-                MediaService.stop(this@MainActivity)
+                MediaService.parcaSil()
+                // Ekran kapalıyken şarkı değişiyor olabilir: servis hemen kapanırsa Android yenisini başlattırmaz.
+                if (stopped && !isTv) home.postDelayed({
+                    if (MediaService.media == null && !MediaService.playing) MediaService.stop(this@MainActivity)
+                }, 20_000)
+                else MediaService.stop(this@MainActivity)
             }
             keepScreenOn(false)
             renderNowPlaying()
@@ -1244,7 +1275,7 @@ class MainActivity : Activity() {
             mediaSession: MediaSession,
             meta: MediaSession.Metadata,
         ) {
-            MediaService.title = meta.title ?: ""
+            MediaService.parca(meta) { MediaService.refresh(this@MainActivity) }
             if (!(isTv && stopped)) MediaService.refresh(this@MainActivity)
             renderNowPlaying()
         }
@@ -1344,6 +1375,43 @@ class MainActivity : Activity() {
         showBrowser()
     }
 
+    /** YouTube Music kendi sekmesinde açılır: açık sayfanın üstüne yazmaz, çalan müzik yenilenmez. */
+    private fun openMusic() {
+        val t = tabs.firstOrNull { !it.priv && History.host(it.url) == "music.youtube.com" }
+        if (t != null) {
+            if (t !== cur) switchTo(t)
+            showBrowser()
+        } else {
+            if (cur.priv || cur.url.startsWith("http")) {
+                addTab(null)
+                switchTo(tabs.last())
+            }
+            load(Favorites.muzik.url)
+        }
+        val p = getSharedPreferences("app", MODE_PRIVATE)
+        if (!p.getBoolean("muzikSoruldu", false)) {
+            p.edit().putBoolean("muzikSoruldu", true).apply()
+            if (!muzikSimgesiVar()) dialog()
+                .setTitle("Boyraz Müzik simgesi")
+                .setMessage("Telefonunun ana ekranına doğrudan müziği açan ayrı bir simge eklensin mi? Menüden istediğin zaman kaldırabilirsin.")
+                .setPositiveButton("Ekle") { _, _ -> muzikSimgesi(true) }
+                .setNegativeButton("Hayır", null)
+                .show()
+        }
+    }
+
+    private fun muzikSimgesiVar() = packageManager.getComponentEnabledSetting(ComponentName(this, MUZIK_SIMGE)) ==
+        PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+
+    private fun muzikSimgesi(on: Boolean) {
+        packageManager.setComponentEnabledSetting(
+            ComponentName(this, MUZIK_SIMGE),
+            if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+            PackageManager.DONT_KILL_APP,
+        )
+        toast(if (on) "Boyraz Müzik simgesi eklendi" else "Boyraz Müzik simgesi kaldırıldı")
+    }
+
     private fun load(url: String) {
         hideKeyboard()
         cur.pending = null
@@ -1360,7 +1428,8 @@ class MainActivity : Activity() {
     private fun openInput(text: String) {
         val t = text.trim()
         if (t.isEmpty()) return
-        val fav = Favorites.match(t)
+        val fav = Favorites.match(t, isTv)
+        if (fav === Favorites.muzik) { openMusic(); return }
         val url = when {
             fav != null -> fav.url
             Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://.*").matches(t) -> t
@@ -1475,9 +1544,10 @@ class MainActivity : Activity() {
 
     private fun buildGrid() {
         grid.removeAllViews()
-        grid.columnCount = Favorites.home.size
+        val favs = Favorites.home(isTv)
+        grid.columnCount = favs.size
         val gap = px(if (isTv) 10 else 3)
-        Favorites.home.forEachIndexed { i, f ->
+        favs.forEachIndexed { i, f ->
             val lp = GridLayout.LayoutParams(GridLayout.spec(0), GridLayout.spec(i, 1f)).apply {
                 width = 0
                 height = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1514,7 +1584,12 @@ class MainActivity : Activity() {
     private fun tile(f: Fav): View {
         val site = History.host(f.url)
         val google = site.startsWith("google")
+        val muzik = f === Favorites.muzik
         val bg = when {
+            muzik -> LayerDrawable(arrayOf(
+                gradient(GradientDrawable.Orientation.TOP_BOTTOM, 0xFF7A6BFF.toInt(), 0xFF4330D6.toInt()),
+                getDrawable(R.drawable.ic_muzik)!!.mutate().apply { setTint(0xFFFFFFFF.toInt()) },
+            )).apply { setLayerInset(1, px(15), px(15), px(15), px(15)) }
             site.startsWith("youtube") -> gradient(
                 GradientDrawable.Orientation.TOP_BOTTOM, 0xFFFF5A50.toInt(), 0xFFE0142B.toInt()
             )
@@ -1528,6 +1603,7 @@ class MainActivity : Activity() {
         val icon = TextView(this).apply {
             text = when {
                 isTv -> f.title
+                muzik -> ""
                 site.startsWith("instagram") -> "In"
                 else -> f.title.take(1)
             }
@@ -1563,7 +1639,7 @@ class MainActivity : Activity() {
             isFocusable = true
             isClickable = true
             contentDescription = f.title
-            setOnClickListener { openSite(f.url) }
+            setOnClickListener { if (muzik) openMusic() else openSite(f.url) }
         }
         box.addView(icon, if (isTv) LinearLayout.LayoutParams(-1, px(100)) else LinearLayout.LayoutParams(px(64), px(64)))
         box.addView(name, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(if (isTv) 16 else 8) })
@@ -1686,6 +1762,9 @@ class MainActivity : Activity() {
                 // TV motorunda DNS cihazın ayarından gelir.
                 if (isTv) null else MenuRow(R.drawable.ic_lock, "Güvenli DNS",
                     if (dns == 0) "Kapalı" else Gecko.DNS[dns].first.substringBefore(" (")) { dnsDialog() },
+                if (isTv) null else muzikSimgesiVar().let { v ->
+                    MenuRow(R.drawable.ic_muzik, "Boyraz Müzik simgesi", if (v) "Açık" else "Kapalı") { muzikSimgesi(!v) }
+                },
             )
         )
         group(

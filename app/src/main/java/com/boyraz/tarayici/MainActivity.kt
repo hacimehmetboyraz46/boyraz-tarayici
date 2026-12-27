@@ -841,12 +841,21 @@ class MainActivity : Activity() {
 
     private var kancaYenileme = 0
 
-    /** YouTube sayfası uBlock hazır olmadan açılmış: reklam çıkmasın diye engel hazırken yenilenir (açılış başına en çok 2). */
+    /** YouTube sayfası uBlock hazır olmadan açılmış: reklam çıkmasın diye engel süzmeye başlayınca yenilenir (açılış başına en çok 2). */
     private fun kancaYok(t: Tab) {
         if (t.s == null || kancaYenileme >= 2 || isExempt(t.url) || uboIsOff()) return
         kancaYenileme++
-        if (t.resumeAt == 0.0) t.resumeAt = t.resumeSon
-        Gecko.whenUblockReady { if (!closed && t in tabs && hostOf(t.url).endsWith("youtube.com")) t.m.reload() }
+        var bitti = false
+        val yenile = {
+            if (!bitti && !closed && t in tabs && hostOf(t.url).endsWith("youtube.com")) {
+                if (t.resumeAt == 0.0) t.resumeAt = t.resumeSon
+                Gecko.log("YENILE")
+                t.m.reload()
+            }
+            bitti = true
+        }
+        Gecko.whenSuzuyor(yenile)
+        window.decorView.postDelayed(yenile, 8_000) // işaret gelmezse
     }
 
     /** Sayfadaki yardımcının hemen yanıt beklediği sorular; soru değilse null. */
@@ -959,6 +968,7 @@ class MainActivity : Activity() {
             session: GeckoSession?,
             action: WebExtension.Action,
         ) {
+            if (session != null && action.title?.contains('(') == true) Gecko.suzmeBasladi()
             val t = tabOf(session) ?: return
             val n = parseBadge(action.badgeText)
             val add = if (n >= t.badge) n - t.badge else n

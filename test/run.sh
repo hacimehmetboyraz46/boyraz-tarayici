@@ -122,11 +122,11 @@ muzik|ytm|tvm|yedek|acilis|reklam)
     adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; adb shell input tap 277 614; sleep 3; bas "Uyku zaman" || adb shell input tap 146 499; sleep 3; shot 2-secenek; bas "30 dakika" || adb shell input tap 160 308; sleep 2; key 3; echo "=== zamanlayici kuruldu"; ms; sleep 34; echo "=== sure doldu"; ms; gms 3; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; shot 3-doldu
   elif [ $SEN = reklam ]; then
     V=dQw4w9WgXcQ
-    for i in $(seq 1 18); do U="https://music.youtube.com/watch?v=$V&n=$i"; [ $((i%3)) = 0 ] && U="https://m.youtube.com/watch?v=$V&n=$i"
+    for i in $(seq 1 17); do U="https://music.youtube.com/watch?v=$V&n=$i"; [ $((i%3)) = 0 ] && U="https://m.youtube.com/watch?v=$V&n=$i"
       adb shell pm clear $PKG >/dev/null; adb logcat -c; adb shell am start -W -n $PKG/.MainActivity --ez tv false --es ext all >/dev/null; hazir; sleep 4; adb shell am force-stop $PKG; sleep 1; go "$U" >/dev/null; sleep 24
       L=$(adb logcat -d -v time -s BOYRAZ:I | tr -d '\r'); K=$(echo "$L" | grep -c '"t":"kanca"')
-      echo "=== SONUC $i $(echo $U | cut -c9-13) kanca=$K tuzak=$(echo "$L" | grep '"tuzak"' | grep -oE '"(ms|var|tur|bekle)":[^,}]*' | sed 's/"[a-z]*"://; s/"//g' | paste -sd' ') | calan=$(echo "$L" | grep '"o":"playing"' | grep -oE '"rek":[a-z]*' | sed 's/.*://' | paste -sd' ') bot=$(echo "$L" | grep -cE 'Bot olmad|google.com.{1,3}sorry')"
-      [ $K != 0 ] && { shot k-$i; echo "$L" | grep -E '"kanca"|"tuzak"|"playing"|GMS acildi' | cut -c7-200; }; done
+      echo "=== SONUC $i $(echo $U | cut -c9-13) kanca=$K tuzak=$(echo "$L" | grep '"tuzak"' | grep -oE '"(ms|var|tur|bekle)":[^,}]*' | sed 's/"[a-z]*"://; s/"//g' | paste -sd' ') | calan=$(echo "$L" | grep '"o":"playing"' | grep -oE '"rek":[a-z]*' | sed 's/.*://' | paste -sd' ') bot=$(echo "$L" | grep -cE 'Bot olmad|google.com.{1,3}sorry') yenile=$(echo "$L" | grep -c YENILE) suzuyor=$(echo "$L" | grep SUZUYOR | cut -c7-18) acilis=$(echo "$L" | grep -m1 "runtime create" | cut -c7-18)"
+      [ $K != 0 ] && { shot k-$i; echo "$L" | grep -E '"kanca"|"tuzak"|"playing"|GMS acildi|SUZUYOR|YENILE|runtime create' | cut -c7-200; }; done
   elif [ $SEN = acilis ]; then
     hazir; sleep 4
     for i in 1 2 3 4; do U="https://music.youtube.com/watch?v=dQw4w9WgXcQ&n=$i"; [ $i = 3 ] && U="https://music.youtube.com/watch?v=lYBUbBu4W08"; [ $i = 4 ] && U="https://music.youtube.com/watch?v=dQw4w9WgXcQ&n=4"

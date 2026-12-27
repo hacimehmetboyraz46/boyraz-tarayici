@@ -87,6 +87,24 @@ object Gecko {
         if (e != null) cb(e) else waiting.add(cb)
     }
 
+    /** uBlock kurallarını yükleyip süzmeye başladı mı? Kurulu olması yetmez, açılışta birkaç saniye sürer. */
+    private var suzuyor = false
+    private val suzmeBekleyen = mutableListOf<() -> Unit>()
+
+    fun whenSuzuyor(cb: () -> Unit) {
+        if (suzuyor) cb() else suzmeBekleyen.add(cb)
+    }
+
+    /** uBlock sekmenin simgesini ancak süzmeye başlayınca günceller. */
+    fun suzmeBasladi() {
+        if (suzuyor) return
+        suzuyor = true
+        log("SUZUYOR")
+        val l = suzmeBekleyen.toList()
+        suzmeBekleyen.clear()
+        l.forEach { it() }
+    }
+
     /** Açma/kapatma sonrası gelen yeni uBlock nesnesini kaydeder. */
     fun replace(e: WebExtension) {
         ublock = e

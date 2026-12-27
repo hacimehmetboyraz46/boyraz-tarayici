@@ -385,6 +385,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        cikisAni = SystemClock.elapsedRealtime()
         saveTabs()
         super.onPause()
     }
@@ -432,12 +433,10 @@ class MainActivity : Activity() {
     private var sayfayaDokundu = 0L
     private var calmaBasi = 0L // sessizlikten sonra çalmaya başladığı an
     private var calmaSonu = 0L
+    private var cikisAni = 0L // onStop geç gelebilir; çıkış anı onPause'da tutulur
 
     /** Uygulama açılınca kendiliğinden süren şarkı daha yeni başlamış; kullanıcı dinlemeden çıkıyor. */
-    private fun yeniKendiBasladi(): Boolean {
-        val simdi = SystemClock.elapsedRealtime()
-        return simdi - calmaBasi < 3_000 && simdi - sayfayaDokundu > 10_000
-    }
+    private fun yeniKendiBasladi() = cikisAni - calmaBasi < 5_000 && cikisAni - sayfayaDokundu > 10_000
 
     private val arkaSustur = Runnable {
         if (stopped && !MediaService.playing && !pagePlaying) {

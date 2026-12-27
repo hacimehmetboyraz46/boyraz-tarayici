@@ -19,7 +19,7 @@ go(){ adb logcat -c; adb shell am start -W -n $PKG/.MainActivity -a android.inte
 wait_page(){ for i in $(seq 1 $(( $1 * 2 ))); do sleep 0.5; adb logcat -d -s BOYRAZ:I | tr -d '\r' | sed -n '/\(basladi\|pageStart\) http/,$p' | grep -q 'pageStop ok=true' && break; done; }
 visit(){ echo "=== $1 $2 cpu=$CPU"; T0=$(date +%s%N); go "$2"; wait_page $3; echo "süre: $(( ($(date +%s%N) - T0)/100000000 )) x0.1 sn"; sleep ${4:-4}; shot $1; logs ${5:-40}; adb shell cat /proc/meminfo | grep MemAvail; }
 step(){ echo "=== $1"; sleep ${2:-3}; shot $1; logs ${3:-30}; adb logcat -c; }
-node "$(dirname "$0")/sunucu.js" >/dev/null 2>&1 & SUN=$!; trap "kill $SUN 2>/dev/null; true" EXIT; SP=http://10.0.2.2:8000; for i in $(seq 1 50); do curl -s -o /dev/null $(echo $SP | sed s/10.0.2.2/localhost/)/index.html && break; sleep 0.2; done
+node "$(dirname "$0")/sunucu.js" >/tmp/sun.log 2>&1 & SUN=$!; trap "kill $SUN 2>/dev/null; true" EXIT; SP=http://10.0.2.2:8000; for i in $(seq 1 50); do curl -s -o /dev/null $(echo $SP | sed s/10.0.2.2/localhost/)/index.html && break; sleep 0.2; done
 uid(){ # ekranda yazısı $1 olan öğeye dokun
   adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; B=$(adb shell cat /sdcard/u.xml | tr '>' '\n' | grep -E "(text|content-desc)=\"$1\"" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' '); echo "dokun $1: $B"; set -- $B; [ -n "$4" ] && adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); }
 oturum(){ echo "-- oturum $1"; adb shell dumpsys media_session | tr -d '\r' | grep -A25 'Boyraz com.boyraz' | grep -E 'active=|state=|metadata|description' | cut -c1-300 | head -6; adb shell dumpsys activity services $PKG | grep -E 'isForeground' | head -2; }
@@ -27,7 +27,7 @@ panel(){ adb shell cmd statusbar expand-notifications; sleep 3; shot $1; adb she
 case $SEN in
 muzik)
   adb shell am start -W -n $PKG/.MainActivity --es ext bg | grep TotalTime; sleep 8; shot 1-ana
-  EXT=bg; curl -s -o /dev/null -w "sunucu %{http_code}\n" http://localhost:8000/muzik.html; for n in 1 2; do go "$SP/muzik.html?$n"; sleep 10; logs 30; shot 1-sayfa$n; adb shell input tap 120 200; sleep 4; done; logs 12; oturum calarken; shot 2-sayfa; panel 3-panel
+  EXT=bg; cat /tmp/sun.log; ps aux | grep -c '[s]unucu.js'; ss -ltnp | grep 8000; curl -sv http://localhost:8000/index.html 2>&1 | head -12 | cut -c1-200; curl -s -o /dev/null -w "sunucu %{http_code}\n" http://localhost:8000/muzik.html; for n in 1 2; do go "$SP/muzik.html?$n"; sleep 10; logs 30; shot 1-sayfa$n; adb shell input tap 120 200; sleep 4; done; logs 12; oturum calarken; shot 2-sayfa; panel 3-panel
   adb shell cmd media_session dispatch next; sleep 4; oturum sonraki
   adb shell input keyevent 3; sleep 3; adb shell cmd media_session dispatch next; sleep 4; oturum arkada-sonraki
   adb shell cmd media_session dispatch pause; sleep 3; oturum durdu; adb shell cmd media_session dispatch play; sleep 3; oturum devam
@@ -44,13 +44,12 @@ canli)
   olc(){ adb logcat -d -v time | tr -d '\r' | grep -E 'BYZ |olay|olcum' | sed 's/^[0-9-]* //; s/\.[0-9]* I.[A-Za-z]* *([ 0-9]*)//' | cut -c1-330 | tail -${1:-14}; }
   adb shell am start -W -n $PKG/.MainActivity --es ext $EXT | grep TotalTime; for i in $(seq 1 40); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -q 'ublock ready' && break; done; sleep 18
   uid Müzik; sleep 3; uid HAYIR; uid Hayır; sleep 15; shot 1-muzik; olc 4
-  for k in 1 2 3 4 5; do
-    go "https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVMdQw4w9WgXcQ&n=$k"; sleep 16; echo "=== $k"; olc 30 | grep -v olcum; oturum $k
-    ONAR=$(adb logcat -d | grep -c 'BYZ onar'); echo "onarim=$ONAR"; [ "$ONAR" -gt 0 ] && break
-  done
-  panel 4-panel; adb shell input keyevent 3; sleep 3; adb logcat -c
-  adb shell cmd media_session dispatch next; sleep 12; echo "=== arkada sonraki"; olc 6; oturum arkada
-  adb logcat -c; adb shell cmd media_session dispatch previous; sleep 14; echo "=== arkada onceki"; olc 14; oturum onceki; adb shell am start -n $PKG/.MainActivity; sleep 3; shot 5-sonra
+  U="https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVMdQw4w9WgXcQ"
+  byz(){ adb logcat -d -v time | tr -d '\r' | grep BYZ | grep -v "yanit -1" | cut -c7-200 | tail -${1:-20}; }
+  echo "=== A onarımsız şarkı sonu"; go "$U&son=14"; sleep 45; byz
+  echo "=== B onarımdan sonra şarkı sonu"; go "$U&zorla=1&son=16"; sleep 14; shot 1-onarimli; sleep 34; byz 24
+  echo "=== C onarımdan sonra düğmeler, arka planda"; go "$U&zorla=1"; sleep 18; oturum onarimli; adb shell input keyevent 3; sleep 2; adb shell cmd media_session dispatch next; sleep 10; byz; oturum sonraki; adb shell cmd media_session dispatch previous; sleep 12; olc 6; oturum onceki
+  panel 4-panel; adb shell am start -n $PKG/.MainActivity; sleep 3; shot 5-sonra
   adb logcat -b crash -d | cut -c1-200 | head -20 ;;
 hiz)
   visit 1-ilk-google https://www.google.com 120

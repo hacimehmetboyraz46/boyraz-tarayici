@@ -26,7 +26,7 @@
   // Videoyu YouTube'un kendi yoluyla baştan başlat.
   function bastan(id) {
     if (!MUZIK) return location.reload();
-    try { const mp = oynatici(); mp.loadVideoById(id, mp.getCurrentTime() || 0); } catch (e) {}
+    try { const mp = oynatici(); mp.loadVideoById(id, mp.getCurrentTime() || 0); sirayiTut(); } catch (e) {}
   }
 
   // Sunucu yanıtı parça parça gelir: [tür][boy][içerik]. 35 = sonraki istek kuralı (4. alan: bekleme, ms), 21 = video.
@@ -86,7 +86,7 @@
     const mp = oynatici(), v = mp && mp.querySelector("video");
     if (!v || typeof mp.loadVideoById !== "function") return;
     // Kullanıcı oynatmadıysa ya da video zaten akıyorsa karışma; engel kapalıysa reklam oynar, ona da dokunma.
-    if (v.paused || v.readyState >= 3 || mp.classList.contains("ad-showing")) return;
+    if (v.paused || (v.readyState >= 3 && !window.__zorla) || mp.classList.contains("ad-showing")) return;
     const id = kimlik(mp);
     if (!id) return;
     if (id === onarilan && Date.now() - onarimZamani < 60000) return;
@@ -101,14 +101,29 @@
     saat = setTimeout(() => olmadi(id), 15000);
     console.log('BYZ onar ' + id + ' ' + yer + ' an ' + Math.round(performance.now()));
     mp.loadVideoById(id, yer);
+    sirayiTut();
   }
 
-  // Yeniden yükleme, YouTube Music'in bildirimdeki önceki/sonraki düğmelerini siliyor; son geçerli olanlar kalsın.
+  // Yeniden yükleme, YouTube Music'in bildirimdeki önceki/sonraki düğmelerini ve şarkı bitince sıradakine geçişini
+  // bozabiliyor. Ondan sonra ikisi de sayfanın kendi düğmelerine basılarak yapılır.
+  let sirayiTut = () => {};
   if (MUZIK && window.MediaSession) {
     const asil = MediaSession.prototype.setActionHandler;
+    const DUGME = { nexttrack: ".next-button", previoustrack: ".previous-button" };
+    const bas = (ad) => { console.log("BYZ bas " + ad + " " + !!document.querySelector("ytmusic-player-bar " + DUGME[ad])); const b = document.querySelector("ytmusic-player-bar " + DUGME[ad]); if (b) b.click(); };
+    let bizde = false;
     MediaSession.prototype.setActionHandler = function (ad, is) {
-      if (!is && (ad === "nexttrack" || ad === "previoustrack")) return;
+      if (bizde && DUGME[ad]) return;
       return asil.call(this, ad, is);
+    };
+    sirayiTut = () => {
+      if (bizde) return;
+      bizde = true;
+      for (const ad in DUGME) try { asil.call(navigator.mediaSession, ad, () => bas(ad)); } catch (e) {}
+      document.addEventListener("ended", (e) => {
+        const v = e.target, id = kimlik(oynatici());
+        setTimeout(() => { if (v.ended && kimlik(oynatici()) === id) bas("nexttrack"); }, 2000);
+      }, true);
     };
   }
 
@@ -140,6 +155,7 @@
     r.cancel().catch(() => {});
     const ms = b.length > 4096 ? -1 : bekleme(b);
     console.log('BYZ yanit ' + ms + ' boy ' + b.length + ' an ' + Math.round(performance.now()));
+    if (window.__zorla && !onarilan) { bekleBitis = Date.now() + 9000; setTimeout(onar, 300); return; }
     if (ms < 0) return medya();
     if (ms < EN_AZ) return;
     clearTimeout(saat); // yeniden yüklenen video da bekletiliyorsa süresi dolunca kendisi başlar
@@ -198,4 +214,13 @@
     const a = [...document.querySelectorAll('a[href*="/watch?v="][href*="list="]')].find((x) => new URL(x.href).searchParams.get("v") === "dQw4w9WgXcQ"); if (su !== "dQw4w9WgXcQ") sessionStorage.removeItem("byzYtOlmadi");
     console.log("BYZ ileri " + (a ? a.href.slice(0, 90) : "yok") + " an " + Math.round(performance.now())); if (a) a.click();
   }, n * 1000);
+})();
+
+(() => {
+  const n = +(new URLSearchParams(location.search).get("son") || 0), z = new URLSearchParams(location.search).has("zorla");
+  const mp = () => document.getElementById("movie_player");
+  document.addEventListener("ended", () => console.log("BYZ bitti " + mp().getVideoData().video_id), true);
+  if (z) window.__zorla = true;
+  if (n) setTimeout(() => { mp().seekTo(207, true); console.log("BYZ sona sarildi"); }, n * 1000);
+  if (n) setInterval(() => { try { console.log("BYZ sarki " + mp().getVideoData().video_id + " " + mp().getCurrentTime().toFixed(1)); } catch (e) {} }, 5000);
 })();

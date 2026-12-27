@@ -18,6 +18,17 @@
   window.addEventListener("webkitvisibilitychange", stop, true);
   window.addEventListener("blur", (e) => { if (e.target === window) stop(e); }, true);
 
+  // YouTube sayfası uBlock daha hazır olmadan gelmişse (uygulamanın ilk açılışında olabiliyor) uBlock'un kancası
+  // sayfaya hiç girmez ve reklam çıkar. Uygulamaya haber verilir; sayfayı engel hazırken bir kez yeniler.
+  if (top === self && document.wrappedJSObject && /^(www|m|music)\.youtube\.com$/.test(location.hostname)) {
+    const kancali = () => {
+      const d = Object.getOwnPropertyDescriptor(window.wrappedJSObject, "ytInitialPlayerResponse");
+      return !!(d && d.get);
+    };
+    const bak = (sonra) => setTimeout(() => { if (!kancali()) sonra(); }, 500);
+    bak(() => bak(() => sendNative({ t: "kanca" })));
+  }
+
   // 2) Bir şey çalınca / durunca uygulamaya haber ver (arka plan servisi için).
   function anyPlaying() {
     try {
@@ -131,9 +142,9 @@
     }, 120);
   }
 
-  if (top === self && location.hostname === "music.youtube.com") for (const ms of [0, 300, 4000]) setTimeout(() => {
+  if (top === self && /^(www|m|music)\.youtube\.com$/.test(location.hostname)) for (const ms of [300, 4000]) setTimeout(() => {
     const w = window.wrappedJSObject, n = performance.getEntriesByType("navigation")[0] || {}, d = Object.getOwnPropertyDescriptor(w, "ytInitialPlayerResponse");
-    sendNative({ t: "tuzak", ms: ms, var: !!(d && d.get), json: !/native code/.test("" + w.JSON.parse), fetch: !/native code/.test("" + w.fetch), bekle: Math.round((n.responseStart || 0) - (n.fetchStart || 0)), an: Math.round(performance.now()) });
+    sendNative({ t: "tuzak", ms: ms, var: !!(d && d.get), tur: n.type, bekle: Math.round((n.responseStart || 0) - (n.fetchStart || 0)), an: Math.round(performance.now()) });
   }, ms);
   const cizelge = () => performance.getEntriesByType("resource")
     .filter((r) => /googlevideo\.com\/|youtubei\/v1\/(player|get_watch)/.test(r.name))

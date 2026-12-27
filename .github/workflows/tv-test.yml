@@ -40,7 +40,7 @@ jobs:
     needs: build
     name: "${{ matrix.no }}"
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 26
     strategy:
       fail-fast: false
       matrix:

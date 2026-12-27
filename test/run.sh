@@ -122,12 +122,11 @@ muzik|ytm|tvm|yedek|acilis|reklam)
     adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; adb shell input tap 277 614; sleep 3; bas "Uyku zaman" || adb shell input tap 146 499; sleep 3; shot 2-secenek; bas "30 dakika" || adb shell input tap 160 308; sleep 2; key 3; echo "=== zamanlayici kuruldu"; ms; sleep 34; echo "=== sure doldu"; ms; gms 3; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; shot 3-doldu
   elif [ $SEN = reklam ]; then
     V=dQw4w9WgXcQ
-    olc(){ sleep 24; shot $1; L=$(adb logcat -d -v time -s BOYRAZ:I | tr -d '\r'); echo "=== SONUC $1 reklam=$(echo "$L" | grep '"o":"playing"' | grep -c '"rek":true') sarki=$(echo "$L" | grep '"o":"playing"' | grep -c '"rek":false') rozet=$(echo "$L" | grep -o 'UBO rozet [0-9]*' | tail -1 | grep -o '[0-9]*') hazir=$(echo "$L" | grep -m1 'ublock ready' | cut -c7-18) bot=$(echo "$L" | grep -cE 'Bot olmad|google.com.{1,3}sorry')"; echo "$L" | grep '"tuzak"' | cut -c7-18,40-260; }
-    tur(){ for i in $(seq 1 $2); do adb shell am force-stop $PKG; sleep 2; go "https://music.youtube.com/watch?v=$V&n=$1$i" >/dev/null; olc $1-$i; done; }
-    durum(){ go "https://ubo.test/" >/dev/null; sleep 6; shot $1-durum; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; echo "=== DURUM $1"; adb shell cat /sdcard/u.xml | tr '>' '\n' | grep -oE '(text|content-desc)="[^"]+"' | cut -c1-700 | head -90; adb shell input swipe 160 480 160 160 400; sleep 2; shot $1-durum2; }
-    adb shell pm clear $PKG; adb logcat -c; adb shell am start -W -n $PKG/.MainActivity --ez tv false --es ext all | grep TotalTime; sleep 8; go "https://music.youtube.com/watch?v=$V&n=ilk" >/dev/null; olc ilk
-    adb shell pm clear $PKG; adb logcat -c; adb shell am start -W -n $PKG/.MainActivity --ez tv false --es ext all | grep TotalTime; hazir; sleep 4; tur hemen 3; durum hemen
-    adb shell am force-stop $PKG; sleep 1; adb shell am start -n $PKG/.MainActivity --ez tv false --es ext all >/dev/null; sleep 130; tur oturmus 2; durum oturmus
+    for i in $(seq 1 18); do U="https://music.youtube.com/watch?v=$V&n=$i"; [ $((i%3)) = 0 ] && U="https://m.youtube.com/watch?v=$V&n=$i"
+      adb shell pm clear $PKG >/dev/null; adb logcat -c; adb shell am start -W -n $PKG/.MainActivity --ez tv false --es ext all >/dev/null; hazir; sleep 4; adb shell am force-stop $PKG; sleep 1; go "$U" >/dev/null; sleep 24
+      L=$(adb logcat -d -v time -s BOYRAZ:I | tr -d '\r'); K=$(echo "$L" | grep -c '"t":"kanca"')
+      echo "=== SONUC $i $(echo $U | cut -c9-13) kanca=$K tuzak=$(echo "$L" | grep '"tuzak"' | grep -oE '"(ms|var|tur|bekle)":[^,}]*' | sed 's/"[a-z]*"://; s/"//g' | paste -sd' ') | calan=$(echo "$L" | grep '"o":"playing"' | grep -oE '"rek":[a-z]*' | sed 's/.*://' | paste -sd' ') bot=$(echo "$L" | grep -cE 'Bot olmad|google.com.{1,3}sorry')"
+      [ $K != 0 ] && { shot k-$i; echo "$L" | grep -E '"kanca"|"tuzak"|"playing"|GMS acildi' | cut -c7-200; }; done
   elif [ $SEN = acilis ]; then
     hazir; sleep 4
     for i in 1 2 3 4; do U="https://music.youtube.com/watch?v=dQw4w9WgXcQ&n=$i"; [ $i = 3 ] && U="https://music.youtube.com/watch?v=lYBUbBu4W08"; [ $i = 4 ] && U="https://music.youtube.com/watch?v=dQw4w9WgXcQ&n=4"

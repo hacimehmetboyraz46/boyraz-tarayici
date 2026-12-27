@@ -141,7 +141,10 @@ kendi)
   ac; caldir 12; key 3; sleep 2; adb logcat -c; adb shell cmd media_session dispatch stop; sleep 2; echo "   kapatildi: $(ses)"; arama; izle "Kapat sonrasi arama (susmali)" 24
   ac; caldir 13; adb shell cmd media_session dispatch pause; sleep 2; key 3; sleep 2; adb logcat -c; adb shell cmd media_session dispatch play; izle "durmusken cikis, kulakliktan oynat (calmali)" 10
   ac; caldir 14; adb logcat -c; ID=$(adb shell am stack list 2>/dev/null | tr -d '\r' | grep -oE 'taskId=[0-9]+: com.boyraz[^ ]*' | grep -oE '[0-9]+' | head -1); echo "   gorev $ID"; adb shell am stack remove $ID; izle "calarken son uygulamalardan silme (susmali)" 36
-  adb shell am start -W -n $PKG/.MainActivity --es ext $EXT | grep TotalTime; sleep 6; key 3; izle "yeni acilis, hemen cikis (susmali)" 36
+  for v in "4 susmali" "6 susmali" "8 susmali" "25 surmeli"; do read SN BK <<< "$v"; adb logcat -c; adb shell am start -W -n $PKG/.MainActivity --es ext $EXT | grep TotalTime
+    if [ $BK = susmali ]; then for q in $(seq 1 40); do adb logcat -d -s BOYRAZ:I | grep -q '"t":"play"' && break; sleep 0.5; done; sleep $((SN/4-1)); else sleep $SN; fi
+    echo "   cikis $(adb shell date +%T | tr -d '\r')"; key 3; izle "yeni acilis, cikis $SN ($BK)" 30
+    ID=$(adb shell am stack list 2>/dev/null | tr -d '\r' | grep -oE 'taskId=[0-9]+: com.boyraz[^ ]*' | grep -oE '[0-9]+' | head -1); adb shell am stack remove $ID; sleep 4; done
   adb logcat -b crash -d | cut -c1-200 | head -20 ;;
 mz|mztv)
   [ $SEN = mz ] && { adb shell wm size 720x1600; adb shell wm density 320; sleep 3; }

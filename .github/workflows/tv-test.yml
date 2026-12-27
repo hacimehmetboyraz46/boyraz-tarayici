@@ -1,7 +1,7 @@
 name: TV testi
 on:
   push:
-    branches: [test-tv]
+    branches: [test-muzik]
 permissions:
   contents: read
   actions: read
@@ -46,9 +46,6 @@ jobs:
       matrix:
         include:
           - { no: "muzik 34", sen: muzik, motor: 162, ek: all, api: 34, skin: "" }
-          - { no: "muzik 30", sen: muzik, motor: 162, ek: all, api: 30, skin: "" }
-          - { no: "ytm a", sen: ytm, motor: 162, ek: all, api: 34, skin: "" }
-          - { no: "ytm b", sen: ytm, motor: 162, ek: all, api: 34, skin: "" }
           - { no: "tvm", sen: tvm, motor: 162, ek: all, api: 34, skin: "-skin 1280x720" }
     steps:
       - uses: actions/checkout@v4

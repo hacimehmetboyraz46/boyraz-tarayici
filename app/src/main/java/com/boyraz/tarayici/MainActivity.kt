@@ -430,6 +430,14 @@ class MainActivity : Activity() {
     /** Çıkarken çalıyordu ya da kullanıcı bildirimden/kulaklıktan başlattı: arkada ses serbest. */
     private var arkadaCalabilir = true
     private var sayfayaDokundu = 0L
+    private var calmaBasi = 0L // sessizlikten sonra çalmaya başladığı an
+    private var calmaSonu = 0L
+
+    /** Uygulama açılınca kendiliğinden süren şarkı daha yeni başlamış; kullanıcı dinlemeden çıkıyor. */
+    private fun yeniKendiBasladi(): Boolean {
+        val simdi = SystemClock.elapsedRealtime()
+        return simdi - calmaBasi < 3_000 && simdi - sayfayaDokundu > 10_000
+    }
 
     private val arkaSustur = Runnable {
         if (stopped && !MediaService.playing && !pagePlaying) {
@@ -441,7 +449,14 @@ class MainActivity : Activity() {
     private fun arkayaGecti() {
         arkadaCalabilir = true
         home.removeCallbacks(arkaSustur)
-        if (MediaService.playing || pagePlaying) return
+        if (MediaService.playing || pagePlaying) {
+            if (yeniKendiBasladi()) {
+                arkadaCalabilir = false
+                sustur(true)
+                try { MediaService.media?.pause() } catch (_: Exception) {}
+            }
+            return
+        }
         // Az önce bir şarkıya basıp çıktıysa başlamasına kısa bir süre tanınır.
         if (SystemClock.elapsedRealtime() - sayfayaDokundu < 10_000) home.postDelayed(arkaSustur, 5_000)
         else arkaSustur.run()
@@ -963,6 +978,8 @@ class MainActivity : Activity() {
                 sustur(true)
             } else if (!pagePlaying) {
                 pagePlaying = true
+                val simdi = SystemClock.elapsedRealtime()
+                if (simdi - calmaSonu > 15_000) calmaBasi = simdi // şarkıdan şarkıya geçiş sayılmaz
                 t?.let { playingTab = it }
                 keepScreenOn(true)
                 if (!isTv) {
@@ -975,6 +992,7 @@ class MainActivity : Activity() {
             // TV'de uygulama arkadayken durdurulan video "oynuyordu" diye hatırlanır.
             "pause" -> if (pagePlaying && !(isTv && stopped)) {
                 pagePlaying = false
+                calmaSonu = SystemClock.elapsedRealtime()
                 if (MediaService.media == null) MediaService.playing = false
                 MediaService.refresh(this)
                 keepScreenOn(MediaService.playing)

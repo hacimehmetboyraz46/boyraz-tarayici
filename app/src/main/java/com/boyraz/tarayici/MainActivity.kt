@@ -207,6 +207,7 @@ class MainActivity : Activity() {
         setupHome()
         MediaService.onStopRequested = { runOnUiThread { renderNowPlaying() } }
         MediaService.onAppClosed = { closeAll() }
+        MediaService.sayfaya = sayfaya
 
         if (!handleIntent(intent)) {
             if (resume) showBrowser() else showHome()
@@ -450,6 +451,7 @@ class MainActivity : Activity() {
         try { unregisterReceiver(downloadDone) } catch (_: Exception) {}
         Stats.onChange = null
         MediaService.onStopRequested = null
+        if (MediaService.sayfaya === sayfaya) MediaService.sayfaya = null
         if (isTv) Cast.stopServer(this)
         if (isFinishing) {
             closeAll()
@@ -543,7 +545,7 @@ class MainActivity : Activity() {
         })
         s.setPermissionDelegate(permissions)
         s.setPromptDelegate(Prompts(this))
-        s.setMediaSessionDelegate(media)
+        if (!intent.getBooleanExtra("medyasiz", false)) s.setMediaSessionDelegate(media)
         // s.open() burada çağrılmaz: oturum ancak sekmeye geçilince açılır (hafıza tasarrufu).
         Gecko.whenUblockReady { ext -> s.webExtensionController.setActionDelegate(Gecko.ublock ?: ext, ublockBadge) }
         Gecko.whenBgplayReady { ext ->
@@ -861,6 +863,9 @@ class MainActivity : Activity() {
             "igres" -> igWaiting?.let { igWaiting = null; it(o) }
             "atlandi" -> toast("Sponsor kısmı atlandı")
             "pos" -> t?.let {
+                if (it === playingTab && MediaService.media == null &&
+                    MediaService.konumla(o.optDouble("cur", 0.0), o.optDouble("dur", 0.0), 1.0)
+                ) MediaService.refresh(this)
                 // Açılışta henüz sarılmadıysa aynı videonun baştaki saniyeleri kaydı ezmesin.
                 if (it.resumeAt > 0 && SystemClock.elapsedRealtime() < it.resumeUntil &&
                     kotlin.math.abs(o.optDouble("dur") - it.resumeDur) < 3
@@ -1237,10 +1242,12 @@ class MainActivity : Activity() {
     private val media = object : MediaSession.Delegate {
         override fun onActivated(session: GeckoSession, mediaSession: MediaSession) {
             MediaService.media = mediaSession
+            android.util.Log.i("BOYRAZ", "GMS acildi")
         }
 
         override fun onFeatures(session: GeckoSession, mediaSession: MediaSession, features: Long) {
             MediaService.ozellik[mediaSession] = features
+            android.util.Log.i("BOYRAZ", "GMS ozellik $features")
             if (MediaService.media === mediaSession) MediaService.refresh(this@MainActivity)
         }
 
@@ -1256,6 +1263,7 @@ class MainActivity : Activity() {
         }
 
         override fun onDeactivated(session: GeckoSession, mediaSession: MediaSession) {
+            android.util.Log.i("BOYRAZ", "GMS kapandi")
             SesOdagi.birak(this@MainActivity, mediaSession)
             if (MediaService.media === mediaSession) {
                 MediaService.media = null
@@ -1285,6 +1293,7 @@ class MainActivity : Activity() {
             val t = tabOf(session)
             playingTab = t
             MediaService.media = mediaSession
+            android.util.Log.i("BOYRAZ", "GMS caliyor")
             SesOdagi.al(this@MainActivity, mediaSession)
             // Instagram: bildirim/arka plan oynatıcısı yok; ana ekrandaysak hemen durdur.
             if (t != null && noBgPlay(t.url)) {
@@ -2460,7 +2469,12 @@ class MainActivity : Activity() {
             if (down && e.repeatCount == 0) {
                 val m = MediaService.media
                 when {
-                    m == null -> if (isTv) toggleVideo()
+                    m == null -> when {
+                        isTv -> toggleVideo()
+                        k == KeyEvent.KEYCODE_MEDIA_PLAY -> sayfaCal(true)
+                        k == KeyEvent.KEYCODE_MEDIA_PAUSE -> sayfaCal(false)
+                        else -> sayfaCal(!pagePlaying)
+                    }
                     k == KeyEvent.KEYCODE_MEDIA_PLAY -> m.play()
                     k == KeyEvent.KEYCODE_MEDIA_PAUSE -> m.pause()
                     MediaService.playing -> m.pause()
@@ -2836,6 +2850,13 @@ class MainActivity : Activity() {
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
     }
 
+    private val sayfaya: (Boolean) -> Unit = { sayfaCal(it) }
+
+    /** Çalan sekmenin sayfasına doğrudan oynat / durdur der. */
+    private fun sayfaCal(on: Boolean) {
+        playingTab?.m?.post(JSONObject().put("t", "vid").put("a", if (on) "cal" else "dur"))
+    }
+
     private fun uykuDialog() {
         val adlar = Uyku.SURELER.map { if (it == 0) "Kapalı" else "$it dakika sonra" }.toTypedArray()
         val kalan = Uyku.kalan
@@ -2854,7 +2875,7 @@ class MainActivity : Activity() {
     /** Süre doldu: çalan her şey durur, ekran kapanabilir. */
     private fun uykuVakti() {
         if (closed) return
-        playingTab?.m?.post(JSONObject().put("t", "vid").put("a", "dur"))
+        sayfaCal(false)
         try { MediaService.media?.pause() } catch (_: Exception) {}
         MediaService.playing = false
         MediaService.stop(this)

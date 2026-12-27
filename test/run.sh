@@ -1,10 +1,10 @@
 #!/bin/bash
 which convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null 2>&1
 # $1=senaryo (hiz|kumanda|youtube|telefon)  $2=apk  $3=işlemci kotası (yüzde, 0=sınırsız)
-SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|motorlar|yol|guncel|sure|care|ileri|muzik|ytm) TV=false;; esac; EXT=${EXT:-all}
+SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|motorlar|yol|guncel|sure|care|ileri|muzik|ytm|yedek|acilis) TV=false;; esac; EXT=${EXT:-all}
 adb wait-for-device; adb shell cat /proc/meminfo | head -3
 adb install -r -g "$APK" || exit 1
-adb shell settings put secure immersive_mode_confirmations confirmed; adb logcat -G 16M; adb logcat -c
+adb shell settings put secure immersive_mode_confirmations confirmed; adb logcat -G 16M; adb shell settings put global hide_error_dialogs 1; adb logcat -c
 if [ "$CPU" != 0 ]; then
   P=$(pgrep -f qemu-system | head -1)
   sudo mkdir -p /sys/fs/cgroup/tv && echo "$((CPU*1000)) 100000" | sudo tee /sys/fs/cgroup/tv/cpu.max && echo $P | sudo tee /sys/fs/cgroup/tv/cgroup.procs
@@ -106,7 +106,7 @@ eskitv)
     go $u; sleep 20; echo "=== biz-$n"; shot biz-$n; tum
     adb logcat -c; adb shell am start -n org.chromium.webview_shell/.WebViewBrowserActivity -a android.intent.action.VIEW -d $u | tail -1; sleep 20; echo "=== duz-$n"; shot duz-$n; tum 8
   done ;;
-muzik|ytm|tvm)
+muzik|ytm|tvm|yedek|acilis)
   ms(){ adb shell dumpsys media_session | tr -d '\r' | grep -A24 'boyraz.tarayici/Boyraz' | grep -E 'active=|state=P|metadata:' | sed 's/^ *//' | cut -c1-260 | sed 's/^/   ms /'; }
   bas(){ for n in 1 2 3; do adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; XY=$(adb shell cat /sdcard/u.xml 2>/dev/null | tr '>' '\n' | grep -m1 -E "(text|content-desc|resource-id)=\"[^\"]*$1" | grep -oE 'bounds="[^"]*"' | tr -c '0-9' ' '); [ -n "$XY" ] && break; sleep 1; done
     read a b c e <<< "$XY"; [ -z "$e" ] && { echo "   bulunamadi: $1"; return 1; }; adb shell input tap $((a+(c-a)*${2:-50}/100)) $(((b+e)/2)); echo "   basildi: $1 ($a $b $c $e)"; }
@@ -114,7 +114,16 @@ muzik|ytm|tvm)
   byz(){ adb logcat -d -v time | tr -d '\r' | grep -E 'BYZ |"olay"' | sed 's/^[0-9-]* //; s/^\([0-9:.]*\) [A-Z]\/[A-Za-z ]* *([ 0-9]*)/\1/' | cut -c1-260 | head -${1:-14}; }
   hazir(){ for i in $(seq 1 40); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -q 'ublock ready' && break; done; }
   adb shell am start -W -n $PKG/.MainActivity --ez tv $TV --es ext $EXT | grep TotalTime; sleep 7; shot 0-ana
-  if [ $SEN = muzik ]; then
+  gms(){ adb logcat -d -v time -s BOYRAZ:I | tr -d '\r' | grep -E 'GMS |"t":"(play|pause)"' | sed 's/^[0-9-]* //' | cut -c1-140 | tail -${1:-12}; }
+  if [ $SEN = yedek ]; then
+    hazir; sleep 4; adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $PKG/.MainActivity --ez tv false --es ext $EXT --ez medyasiz true | grep TotalTime; sleep 8
+    go $SP/muzik.html; sleep 12; echo "=== 1 caliyor"; ms; gms; key 3; sleep 2; adb shell cmd statusbar expand-notifications; sleep 3; shot 1-bildirim; adb shell cmd statusbar collapse
+    tus pause 4; gms 3; tus play 4; gms 3; adb shell input keyevent 79; sleep 4; echo "=== kulaklik durdur"; ms; gms 2; adb shell input keyevent 79; sleep 4; echo "=== kulaklik oynat"; ms; gms 2
+    adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; for n in 1 2 3; do bas Menü && break; done; sleep 2; bas "Uyku zaman"; sleep 2; bas "30 dakika"; sleep 2; key 3; echo "=== zamanlayici kuruldu"; ms; sleep 34; echo "=== sure doldu"; ms; gms 3; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; shot 2-doldu
+  elif [ $SEN = acilis ]; then
+    hazir; sleep 4
+    for i in 1 2 3 4 5 6 7 8; do U=$SP/muzik.html; [ $((i%2)) = 0 ] && U="https://music.youtube.com/watch?v=dQw4w9WgXcQ&n=$i"; adb shell am force-stop $PKG; sleep 2; echo "=== $i $U"; go "$U"; sleep 22; ms | head -3 | cut -c1-120; gms 14; done
+  elif [ $SEN = muzik ]; then
     hazir; sleep 5; go $SP/muzik.html; sleep 12; echo "=== 1"; ms; shot 1-sayfa
     key 3; sleep 2; adb shell cmd statusbar expand-notifications; sleep 3; shot 2-bildirim; echo "=== 2 sarma"; bas media_progress_bar 70 || bas progress 70; sleep 3; ms; adb shell cmd statusbar collapse; sleep 1
     tus next 5; tus next 5; tus previous 5; tus pause; tus play

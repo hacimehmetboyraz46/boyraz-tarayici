@@ -161,12 +161,20 @@
     const kapanmayan = new WeakSet();
     let adim = 0;
     let bozuk = false; // şarkı ekranı küçülmüyor (YouTube sayfayı değiştirmiş olabilir)
+    // Adım bu sürede gerçekleşmediyse "olmazsa" çalışır.
+    const bekle = (oldu, sure, olmazsa) => {
+      const bas = Date.now(), buAdim = adim;
+      const s = setInterval(() => {
+        if (oldu() || adim !== buAdim) clearInterval(s);
+        else if (Date.now() - bas > sure) { clearInterval(s); olmazsa(); }
+      }, 100);
+    };
 
     function ustKat() {
       const l = document.querySelectorAll("tp-yt-iron-dropdown, tp-yt-paper-dialog, ytmusic-dialog, tp-yt-app-drawer[opened]:not([persistent])");
       const e = [...l].filter((x) => gor(x) && !kapanmayan.has(x)).pop();
       if (!e) return false;
-      setTimeout(() => { if (gor(e)) kapanmayan.add(e); }, 1500); // kapanmıyorsa geri tuşu onda takılı kalmasın
+      bekle(() => !gor(e), 1500, () => kapanmayan.add(e)); // kapanmıyorsa geri tuşu onda takılı kalmasın
       try { ham(e).close(); } catch (x) {
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true }));
       }
@@ -176,16 +184,14 @@
       const e = bul("ytmusic-player-page #top-player-bar .middle-controls");
       if (e) e.click();
       // Dokunuş işe yaramadıysa çaları küçült; yavaş telefonda acele edip iki adım birden atlama.
-      const buAdim = adim;
-      setTimeout(() => { if (adim === buAdim && hal() === "MINIPLAYER_IN_PLAYER_PAGE") kucult(); }, 2500);
+      bekle(() => hal() !== "MINIPLAYER_IN_PLAYER_PAGE", 2500, kucult);
     }
     function kucult() {
       const l = document.querySelectorAll("ytmusic-player-page #collapse-button button, ytmusic-player-page #collapse-button, ytmusic-player-bar .toggle-player-page-button");
       const e = [...l].find(gor) || l[0];
       if (!e || bozuk) return false;
       e.click();
-      const buAdim = adim;
-      setTimeout(() => { if (adim === buAdim && ACIK.test(hal())) bozuk = true; }, 2500);
+      bekle(() => !ACIK.test(hal()), 2500, () => { bozuk = true; });
       return true;
     }
     // Şarkı ekranı geçmişte ayrı adım olarak durur; ona dönmek çaları yeniden açardı, o yüzden atlanır.

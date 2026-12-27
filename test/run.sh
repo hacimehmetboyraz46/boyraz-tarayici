@@ -151,6 +151,7 @@ mz|mztv)
   dokun 'ytmusic-two-row-item-renderer ytmusic-menu-renderer button, ytmusic-responsive-list-item-renderer ytmusic-menu-renderer button' 0 3; bak 11-menu; geri 12-geri "menu kapali, /"; geri 13-geri "BOYRAZ-ANA"
   adb shell input keyevent 4; sleep 3; bak 14-donus; dokun "$KUTU" 0 7; dokun "$CUBUK" 0; bak 15-calar
   bas btnHome; sleep 4; bak 16-ev; bas btnHome; sleep 3; bak 17-ev2
+  adb shell input keyevent 4; sleep 3; dokun "$CUBUK" 0; dokun "$SEKME" 0; bak 18-liste; adb shell input keyevent 4; sleep 1; geri 19-hizli "iki basis arka arkaya: /"; geri 20-geri "BOYRAZ-ANA"
   adb logcat -b events -d | grep -E 'am_(kill|proc_died|crash|anr)' | grep boyraz | cut -c1-200
   adb logcat -b crash -d | cut -c1-200 | head -20 ;;
 muzik|ytm|tvm|yedek|acilis|reklam)

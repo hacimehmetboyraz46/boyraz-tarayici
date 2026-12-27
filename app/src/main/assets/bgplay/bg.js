@@ -157,11 +157,16 @@
     const ham = (e) => e.wrappedJSObject || e; // sayfanın kendi nesnesi (kapatma işlevi orada)
     const hal = () => { const l = bul("ytmusic-app-layout"); return (l && l.getAttribute("player-ui-state")) || ""; };
     const anaSayfa = () => location.pathname === "/";
+    const ACIK = /^(PLAYER_PAGE_OPEN|MINIPLAYER_IN_PLAYER_PAGE|FULLSCREEN)$/; // şarkı ekranı açık
+    const kapanmayan = new WeakSet();
+    let adim = 0;
+    let bozuk = false; // şarkı ekranı küçülmüyor (YouTube sayfayı değiştirmiş olabilir)
 
     function ustKat() {
       const l = document.querySelectorAll("tp-yt-iron-dropdown, tp-yt-paper-dialog, ytmusic-dialog, tp-yt-app-drawer[opened]:not([persistent])");
-      const e = [...l].filter(gor).pop();
+      const e = [...l].filter((x) => gor(x) && !kapanmayan.has(x)).pop();
       if (!e) return false;
+      setTimeout(() => { if (gor(e)) kapanmayan.add(e); }, 1500); // kapanmıyorsa geri tuşu onda takılı kalmasın
       try { ham(e).close(); } catch (x) {
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true }));
       }
@@ -170,13 +175,18 @@
     function listeyiKapat() {
       const e = bul("ytmusic-player-page #top-player-bar .middle-controls");
       if (e) e.click();
-      setTimeout(() => { if (hal() === "MINIPLAYER_IN_PLAYER_PAGE") kucult(); }, 700);
+      // Dokunuş işe yaramadıysa çaları küçült; yavaş telefonda acele edip iki adım birden atlama.
+      const buAdim = adim;
+      setTimeout(() => { if (adim === buAdim && hal() === "MINIPLAYER_IN_PLAYER_PAGE") kucult(); }, 2500);
     }
     function kucult() {
       const l = document.querySelectorAll("ytmusic-player-page #collapse-button button, ytmusic-player-page #collapse-button, ytmusic-player-bar .toggle-player-page-button");
       const e = [...l].find(gor) || l[0];
-      if (e) e.click();
-      return !!e;
+      if (!e || bozuk) return false;
+      e.click();
+      const buAdim = adim;
+      setTimeout(() => { if (adim === buAdim && ACIK.test(hal())) bozuk = true; }, 2500);
+      return true;
     }
     // Şarkı ekranı geçmişte ayrı adım olarak durur; ona dönmek çaları yeniden açardı, o yüzden atlanır.
     function onceki() {
@@ -196,16 +206,18 @@
 
     /** Bir adım geri; ev=true ise doğrudan Music ana sayfası. Gidecek yer kalmadıysa false. */
     return (ev) => {
-      const acik = /^(PLAYER_PAGE_OPEN|MINIPLAYER_IN_PLAYER_PAGE|FULLSCREEN)$/.test(hal());
+      adim++;
+      const acik = ACIK.test(hal());
+      if (!acik) bozuk = false;
       if (ustKat() && !ev) return true;
       if (ev) {
         if (!acik && anaSayfa()) return false;
-        if (acik) kucult();
+        if (acik && !kucult()) return false;
         setTimeout(() => { if (!anaSayfa()) anaSayfayaGit(); }, acik ? 400 : 0);
         return true;
       }
-      if (hal() === "MINIPLAYER_IN_PLAYER_PAGE") { listeyiKapat(); return true; }
-      if (acik && kucult()) return true;
+      if (hal() === "MINIPLAYER_IN_PLAYER_PAGE" && !bozuk) { listeyiKapat(); return true; }
+      if (acik) return kucult();
       if (anaSayfa()) return false;
       const n = onceki();
       if (n) history.go(n); else anaSayfayaGit();

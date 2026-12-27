@@ -47,11 +47,10 @@ jobs:
         include:
           - { no: "mz a", sen: mz, motor: 162, ek: all, api: 34, skin: "" }
           - { no: "mz b", sen: mz, motor: 162, ek: all, api: 34, skin: "" }
-          - { no: "mztv a", sen: mztv, motor: 162, ek: all, api: 34, skin: "-skin 1280x720" }
-          - { no: "mztv b", sen: mztv, motor: 162, ek: all, api: 34, skin: "-skin 1280x720" }
-          - { no: "kendi eski", sen: kendi, motor: 162, ek: eski, api: 34, skin: "" }
-          - { no: "kendi yeni a", sen: kendi, motor: 162, ek: all, api: 34, skin: "" }
-          - { no: "kendi yeni b", sen: kendi, motor: 162, ek: all, api: 34, skin: "" }
+          - { no: "mz c", sen: mz, motor: 162, ek: all, api: 34, skin: "" }
+          - { no: "mz d", sen: mz, motor: 162, ek: all, api: 34, skin: "" }
+          - { no: "mztv", sen: mztv, motor: 162, ek: all, api: 34, skin: "-skin 1280x720" }
+          - { no: "kendi yeni", sen: kendi, motor: 162, ek: all, api: 34, skin: "" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

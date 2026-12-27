@@ -45,11 +45,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { no: "mz a", sen: mz, motor: 162, ek: all, api: 34, skin: "" }
-          - { no: "mz b", sen: mz, motor: 162, ek: all, api: 34, skin: "" }
-          - { no: "mz c", sen: mz, motor: 162, ek: all, api: 34, skin: "" }
-          - { no: "mz d", sen: mz, motor: 162, ek: all, api: 34, skin: "" }
-          - { no: "mztv", sen: mztv, motor: 162, ek: all, api: 34, skin: "-skin 1280x720" }
+          - { no: "donma dokun a", sen: donma, motor: 162, ek: dokun, api: 34, skin: "" }
+          - { no: "donma dokun b", sen: donma, motor: 162, ek: dokun, api: 34, skin: "" }
+          - { no: "donma geri a", sen: donma, motor: 162, ek: geri, api: 34, skin: "" }
+          - { no: "donma geri b", sen: donma, motor: 162, ek: geri, api: 34, skin: "" }
+          - { no: "donma resim a", sen: donma, motor: 162, ek: resim, api: 34, skin: "" }
+          - { no: "donma resim b", sen: donma, motor: 162, ek: resim, api: 34, skin: "" }
           - { no: "kendi yeni", sen: kendi, motor: 162, ek: all, api: 34, skin: "" }
     steps:
       - uses: actions/checkout@v4

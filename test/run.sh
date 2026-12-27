@@ -1,7 +1,7 @@
 #!/bin/bash
 which convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null 2>&1
 # $1=senaryo (hiz|kumanda|youtube|telefon)  $2=apk  $3=işlemci kotası (yüzde, 0=sınırsız)
-SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|motorlar|yol|guncel|sure|care|ileri|muzik|ytm|yedek|acilis|reklam|mz|kendi) TV=false;; esac; EXT=${EXT:-all}
+SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|motorlar|yol|guncel|sure|care|ileri|muzik|ytm|yedek|acilis|reklam|mz|kendi|donma) TV=false;; esac; EXT=${EXT:-all}
 adb wait-for-device; adb shell cat /proc/meminfo | head -3
 adb install -r -g "$APK" || exit 1
 adb shell settings put secure immersive_mode_confirmations confirmed; adb logcat -G 16M; adb shell settings put global hide_error_dialogs 1; adb logcat -c
@@ -106,6 +106,20 @@ eskitv)
     go $u; sleep 20; echo "=== biz-$n"; shot biz-$n; tum
     adb logcat -c; adb shell am start -n org.chromium.webview_shell/.WebViewBrowserActivity -a android.intent.action.VIEW -d $u | tail -1; sleep 20; echo "=== duz-$n"; shot duz-$n; tum 8
   done ;;
+donma) # çaları küçült / aç döngüsü: EXT=dokun sayfanın kendi düğmesi, geri = geri tuşu, resim = düğme + ekran görüntüsü
+  adb shell wm size 720x1600; adb shell wm density 320; sleep 3
+  adb shell am start -W -n $PKG/.MainActivity --ez tv false --es ext all | grep TotalTime; for i in $(seq 1 40); do sleep 1; adb logcat -d -s BOYRAZ:I | grep -q 'ublock ready' && break; done; sleep 15
+  P1=$(adb shell pidof system_server | tr -d '\r'); echo "system_server $P1"
+  EXT2=$EXT; EXT=all; go "https://music.youtube.com/watch?v=dQw4w9WgXcQ"; sleep 22; adb logcat -c
+  hal(){ adb logcat -d -s BOYRAZ:I | tr -d '\r' | grep -oE 'https:..../music[^"]*|"y":"[^"]*"' | tail -1; }
+  for i in $(seq 1 14); do
+    if [ $EXT2 = geri ]; then timeout 20 adb shell input keyevent 4; else timeout 20 adb shell input tap 88 114; fi; sleep 2.5
+    [ $EXT2 = resim ] && { timeout 20 adb exec-out screencap -p > out/d$i.png; echo "   resim $(stat -c %s out/d$i.png)"; }
+    sleep 1; timeout 20 adb shell input tap 304 1272; sleep 3.5
+    P2=$(timeout 10 adb shell pidof system_server | tr -d '\r'); B=$(timeout 10 adb shell pidof $PKG | tr -d '\r'); echo "=== $i $(date +%T) ss=$P2 boyraz=$B"; [ "$P2" = "$P1" ] || { echo "!!! SISTEM DUSTU"; break; }
+  done
+  shot son
+  timeout 60 adb logcat -b all -d -v time 2>/dev/null | tr -d '\r' | grep -E 'Watchdog|WATCHDOG|FATAL|Fatal signal|am_anr|ANR in|am_kill|am_proc_died|SurfaceFlinger.*(E/|died|hang)|gfxstream|RanchuHwc|lowmemorykiller|DEBUG  |audioserver|init.*(exited|killed)|GRALLOC|abort' | cut -c1-230 | tail -70 ;;
 kendi)
   bas(){ for n in 1 2 3; do adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; XY=$(adb shell cat /sdcard/u.xml 2>/dev/null | tr '>' '\n' | grep -m1 -E "(text|content-desc|resource-id)=\"[^\"]*$1" | grep -oE 'bounds="[^"]*"' | tr -c '0-9' ' '); [ -n "$XY" ] && break; sleep 1; done
     read a b c e <<< "$XY"; [ -z "$e" ] && { echo "   bulunamadi: $1"; return 1; }; adb shell input tap $((a+(c-a)*${2:-50}/100)) $(((b+e)/2)); echo "   basildi: $1 ($a $b $c $e)"; }

@@ -52,18 +52,20 @@ video)
   key 4; sleep 2; key 20 20 20 23; step 11-reklam-penceresi 3
   key 20 23; sleep 2; shot 12a-klavye; adb shell input text merhaba; key 66; step 12-yazi 3
   adb shell input keyevent 3; sleep 1; adb shell am start -n $PKG/.MainActivity --ez tv true; key 4 4 4 4; step 13-ana-sayfa 2 ;;
-tvara) # youtube.com/tv keşfi
-  adb shell wm size; adb shell wm density; adb shell getprop ro.build.characteristics; adb shell pm list features | grep -iE 'leanback|television'
+tvara) # youtube.com/tv arama sekmeleri ve ekran kayması
+  adb shell pm list features | grep -iE 'leanback$'
   visit 1-ac 'https://www.youtube.com/' 60 10 12
-  timeout 900 node --experimental-websocket "$(dirname "$0")/kesif2.js" $ARG; logs 40 ;;
-telara) # telefonda arama sonucu: sekmeler var mı
+  timeout 1100 node --experimental-websocket "$(dirname "$0")/sekme.js" $ARG; logs 30 ;;
+telara) # telefonda arama sekmeleri
   adb shell wm size 720x1600; adb shell wm density 320; sleep 3
-  U='https://m.youtube.com/results?search_query=%C3%A7ift%C3%A7ilik%20%C3%BCz%C3%BCm'; con(){ adb logcat -d -v raw -s GeckoConsole | tr -d '\r' | grep -o 'BYZ .*' | cut -c1-1000; }
+  U='https://m.youtube.com/results?search_query=%C3%A7ift%C3%A7ilik%20%C3%BCz%C3%BCm'; con(){ adb logcat -d -v time | tr -d '\r' | grep -oE 'BYZ (veri|agac|ozet|popstate) .*' | cut -c1-1000 | head -${1:-12}; }
   visit 1-tumu "$U" 60 10 5; con
-  visit 2-shorts "$U&sp=EgIQCQ%253D%253D" 60 9 5; con | grep -E 'veri|ekran'
-  visit 3-video "$U&sp=EgIQAQ%253D%253D" 60 9 5; con | grep ekran
-  visit 4-yeni "$U&sp=CAI%253D" 60 9 5; con | grep ekran
-  visit 5-hafta "$U&sp=EgIIAw%253D%253D" 60 9 5; con | grep ekran ;;
+  adb shell input tap 210 200; sleep 11; shot 2-shorts; con 2 | tail -1 ; con 40 | grep ozet
+  adb shell input swipe 360 1000 360 500 300; sleep 2; shot 3-kaydi
+  adb shell cmd uimode night yes; sleep 2; visit 4-koyu "$U&sp=EgIQAQ%253D%253D" 60 10 5; con 40 | grep ozet
+  adb shell input swipe 600 200 100 200 300; sleep 1; shot 5-yana
+  visit 6-dene "$U&dene=1" 60 14 5; con 40 | grep -E 'ozet|popstate'; shot 7-popstate
+  adb shell input keyevent 4; sleep 5; shot 8-geri ;;
 youtube)
   # Hesap seçme ekranının düzeni değişken: aşağı + 3 sağ her düzende "misafir"e gider.
   visit 1-dogrudan 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' 60 12 40

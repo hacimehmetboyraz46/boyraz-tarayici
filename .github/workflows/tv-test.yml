@@ -45,12 +45,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { no: "js a", sen: tvara, motor: 162, ek: all, api: 34, skin: "-skin 1920x1080", gpu: swangle_indirect, hedef: google_apis, abi: x86_64, arg: "js" }
-          - { no: "js b", sen: tvara, motor: 162, ek: all, api: 34, skin: "-skin 1280x720", gpu: swangle_indirect, hedef: google_apis, abi: x86_64, arg: "js" }
-          - { no: "ime a", sen: tvara, motor: 162, ek: all, api: 34, skin: "-skin 1920x1080", gpu: swangle_indirect, hedef: google_apis, abi: x86_64, arg: "" }
-          - { no: "tv a", sen: tvara, motor: 162, ek: all, api: 33, skin: "", gpu: swangle_indirect, hedef: android-tv, abi: x86, arg: "" }
-          - { no: "tv b", sen: tvara, motor: 162, ek: all, api: 31, skin: "", gpu: swangle_indirect, hedef: android-tv, abi: x86, arg: "" }
-          - { no: "telara", sen: telara, motor: 162, ek: all, api: 34, skin: "", gpu: swangle_indirect, hedef: google_apis, abi: x86_64, arg: "" }
+          - { no: "sekme a", sen: tvara, motor: 162, ek: all, api: 33, skin: "", gpu: swangle_indirect, hedef: android-tv, abi: x86, arg: "sekme" }
+          - { no: "sekme b", sen: tvara, motor: 162, ek: all, api: 31, skin: "", gpu: swangle_indirect, hedef: android-tv, abi: x86, arg: "sekme" }
+          - { no: "kayma a", sen: tvara, motor: 162, ek: all, api: 33, skin: "", gpu: swangle_indirect, hedef: android-tv, abi: x86, arg: "kayma" }
+          - { no: "kayma b", sen: tvara, motor: 162, ek: all, api: 31, skin: "", gpu: swangle_indirect, hedef: android-tv, abi: x86, arg: "kayma" }
+          - { no: "telara a", sen: telara, motor: 162, ek: all, api: 34, skin: "", gpu: swangle_indirect, hedef: google_apis, abi: x86_64, arg: "" }
+          - { no: "telara b", sen: telara, motor: 162, ek: all, api: 34, skin: "", gpu: swangle_indirect, hedef: google_apis, abi: x86_64, arg: "" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

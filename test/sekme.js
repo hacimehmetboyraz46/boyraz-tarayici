@@ -1,11 +1,11 @@
-// 2. keşif: YouTube TV'nin kendi sekme parçaları + klavye açılınca kayma (yalnızca deneme dalı)
+// YouTube TV arama sekmeleri + ekran kayması denemesi (yalnızca deneme dalı)
 const { execSync } = require("child_process"), zlib = require("zlib");
 const sh = (c) => { try { return execSync(c, { encoding: "utf8", timeout: 60000, maxBuffer: 64e6 }).replace(/\r/g, ""); } catch (e) { return "HATA " + String(e.message).slice(0, 200); } };
 const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 const key = async (...k) => { for (const x of k) { sh("adb shell input keyevent " + x); await bekle(800); } };
 const shot = (n) => { sh(`adb exec-out screencap -p > out/${n}.png; convert out/${n}.png -resize 960x -quality 60 out/${n}.jpg`); console.log("##IMG " + n); console.log(sh(`base64 -w 4000 out/${n}.jpg`).trim().split("\n").map((l) => "##B " + l).join("\n")); console.log("##END"); };
 const dok = (n, t) => { const b = zlib.gzipSync(t, { level: 9 }).toString("base64"); console.log("##J " + n); for (let i = 0; i < b.length; i += 8000) console.log("##V " + b.slice(i, i + 8000)); console.log("##JEND"); };
-const PKG = "com.boyraz.tarayici", JSDOK = process.argv[2] === "js";
+const PKG = "com.boyraz.tarayici";
 let ws, no = 0; const bek = new Map();
 const cdp = (method, params = {}) => new Promise((r) => { const id = ++no; bek.set(id, r); ws.send(JSON.stringify({ id, method, params })); setTimeout(() => { if (bek.delete(id)) r({ error: "zaman" }); }, 30000); });
 const ev = async (x) => { const r = await cdp("Runtime.evaluate", { expression: `(async()=>{${x}})()`, awaitPromise: true, returnByValue: true }); return r.result && r.result.result && !r.result.exceptionDetails ? r.result.result.value : JSON.stringify(r).slice(0, 600); };
@@ -22,43 +22,32 @@ const komut = (q, p) => `const o=window._yttv||{};for(const k in o){const i=o[k]
   const t = l.find((x) => /youtube\.com\/tv/.test(x.url)) || l[0]; console.log("SAYFA " + (t && t.url));
   ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
   ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && bek.has(d.id)) { bek.get(d.id)(d); bek.delete(d.id); } else if (d.method === "Runtime.exceptionThrown") console.log("SAYFA HATASI " + JSON.stringify(d.params.exceptionDetails).slice(0, 300)); };
-  await cdp("Runtime.enable");
-  console.log("UA " + await ev("return navigator.userAgent"));
-  if (JSDOK) {
-    const u = JSON.parse(await ev(`return JSON.stringify([...new Set([...document.scripts].map(s=>s.src).concat(performance.getEntriesByType("resource").map(r=>r.name)).filter(x=>/\\.js|\\/_\\/ytlr|kabuki/i.test(x)&&!/doubleclick|google\\./.test(x)))])`));
-    console.log("BETIK\n" + u.join("\n"));
-    let n = 0; for (const x of u) { try { const s = await (await fetch(x)).text(); console.log("BOY " + s.length + " " + x.slice(-90)); if (s.length > 30000) dok("js" + n++, s); } catch (e) { console.log("BETIK HATA " + e.message); } }
-  }
-  await ev(komut("uzum bagi")); await bekle(8000); await durum("sonuc"); shot("a0-sonuc"); console.log("AGAC\n" + await ev(AGAC("ytlr-search-container")));
-  // ---- klavye
-  if (!JSDOK) {
-    sh("adb shell settings put secure show_ime_with_hard_keyboard 1"); console.log("IME " + sh("adb shell ime list -s").trim());
-    await key(19); await durum("yukari1"); await key(19); await durum("yukari2"); shot("b1-kutu");
-    await key(23); await bekle(3000); await durum("kutu-tamam"); shot("b2-klavye"); console.log("AGAC\n" + await ev(AGAC("ytlr-search-container")));
-    sh("adb shell input text ciftcilik"); await bekle(1500); await durum("yazi"); shot("b3-yazi");
-    await key(66); await bekle(6000); await durum("enter"); shot("b4-enter");
-    if (/mInputShown=true/.test(sh("adb shell dumpsys input_method | grep -oE 'mInputShown=[a-z]+'"))) { await key(4); await bekle(1500); await durum("klavye kapandi"); shot("b5-geri"); }
-    await key(20); await bekle(1000); await durum("asagi"); shot("b6-asagi");
+  await cdp("Runtime.enable"); await cdp("Page.enable");
+  const K = { yukari: 19, asagi: 20, sol: 21, sag: 22, tamam: 23, geri: 4 };
+  const OZ = `const f=[...document.querySelectorAll(".zylon-focus")].pop(),e=document.scrollingElement,c=[...document.querySelectorAll("ytlr-chip-certified")],r=document.querySelector("ytlr-search-results"),v=document.querySelector("video");
+   const ek=(x)=>{const b=x.getBoundingClientRect();return b.width>1&&b.bottom>0&&b.top<innerHeight&&b.left<innerWidth&&b.right>0};
+   const tasan=[...document.querySelectorAll("body *")].map(x=>[x,x.getBoundingClientRect()]).filter(([x,b])=>b.height>0&&b.bottom>innerHeight+30).slice(0,3).map(([x,b])=>x.tagName.toLowerCase()+"."+String(x.className).slice(0,20)+":"+Math.round(b.bottom));
+   return "kay="+Math.round(scrollY)+" boy="+(e&&e.scrollHeight)+"/"+innerHeight+" "+location.hash.slice(0,60)+" ODAK="+(f?f.tagName.toLowerCase()+" «"+f.textContent.trim().slice(0,40)+"»":"yok")+" SEKME="+c.filter(ek).map(x=>(x.getAttribute("aria-pressed")==="true"?"*":"")+x.textContent.trim()).join(",")+" @"+(c[0]?Math.round(c[0].getBoundingClientRect().top):"-")+" KART="+(r?[...r.querySelectorAll("yt-lockup-view-model,ytlr-tile-renderer")].filter(ek).slice(0,3).map(x=>x.textContent.trim().replace(/\\s+/g," ").slice(0,60)).join(" | "):"")+" video="+(v?v.paused+"/"+v.currentTime.toFixed(0):"-")+" tasan="+tasan.join(" ")`;
+  let n = 0;
+  const adim = async (ad, ...t) => { await key(...t.map((x) => K[x])); await bekle(/tamam|geri/.test(t[t.length - 1] || "") ? 5000 : 900); const g = `s${String(++n).padStart(2, "0")}-${ad}`; console.log(`ADIM ${g} [${t.join(" ")}] ` + await ev(OZ)); shot(g); };
+  const ara = async (q, p) => { console.log("ARA " + q + " " + await ev(komut(q, p))); await bekle(7000); };
+  const uzat = `const d=document.createElement("div");d.style.cssText="position:absolute;left:0;top:0;width:1px;height:"+(innerHeight+60)+"px";document.body.appendChild(d);return document.scrollingElement.scrollHeight`;
+  const ac = async (eski) => { await ev(eski ? `localStorage.setItem("byzEski","1")` : `localStorage.removeItem("byzEski")`); await cdp("Page.reload"); await bekle(12000); console.log("AC eski=" + eski + " " + await ev("return location.href+' '+document.title")); };
+  const HANGI = process.argv[2];
+  if (HANGI !== "sekme") {
+    for (const eski of [true, false]) {
+      await ac(eski); await ara("ciftcilik uzum"); await adim((eski ? "eski" : "yeni") + "-sonuc");
+      await adim("klavye", "yukari", "yukari"); await adim("klavyeden-asagi", "asagi", "asagi", "asagi", "asagi"); await adim("saga", "sag"); await adim("bosa-asagi", "asagi", "asagi");
+      await adim("video", "tamam"); await adim("videodan-geri", "geri"); await adim("videodan-geri2", "geri");
+      await ara("ciftcilik uzum"); console.log("UZAT " + await ev(uzat)); await adim((eski ? "eski" : "yeni") + "-tasan-sayfada-asagi", "asagi", "asagi");
+    }
     process.exit(0);
   }
-  // ---- kendi parçalarıyla sekme
-  await ev(`const p=JSON.parse;JSON.parse=function(){const o=p.apply(this,arguments);try{if(window.__ek&&o&&o.contents&&o.contents.sectionListRenderer&&o.estimatedResults!==undefined){window.__ek(o,o.contents.sectionListRenderer);window.__n=(window.__n||0)+1}}catch(e){window.__h=e.message}return o};return 1`);
-  const Y = `const C=(q)=>["Tümü","Shorts","Videolar"].map((t,i)=>({chipCloudChipRenderer:{text:{simpleText:t},isSelected:!i,style:{styleType:"STYLE_DEFAULT"},navigationEndpoint:{searchEndpoint:{query:q,params:["","EgIQCQ%3D%3D","EgIQAQ%3D%3D"][i]}}}}));const S=["Tümü","Shorts","Videolar"];const E=(i)=>({searchEndpoint:{query:"uzum",params:["","EgIQCQ%3D%3D","EgIQAQ%3D%3D"][i]}});`;
-  const D = {
-    v1: "s.header={chipCloudRenderer:{chips:C('uzum')}}",
-    v2: "s.contents.unshift({chipCloudRenderer:{chips:C('uzum')}})",
-    v3: "s.contents[0].shelfRenderer.headerRenderer={chipCloudRenderer:{chips:C('uzum')}}",
-    v4: "o.header={searchHeaderRenderer:{chipBar:{chipCloudRenderer:{chips:C('uzum')}}}};s.subMenu={chipCloudRenderer:{chips:C('uzum')}}",
-    v5: "s.contents.unshift({shelfRenderer:{content:{horizontalListRenderer:{items:S.map((t,i)=>({buttonRenderer:{text:{simpleText:t},style:'STYLE_DEFAULT',size:'SIZE_DEFAULT',navigationEndpoint:E(i),command:E(i)}})),collapsedItemCount:3,visibleItemCount:3}},tvhtml5Style:{style:'TV_SHELF_STYLE_DEFAULT'}}})",
-    v6: "s.contents.unshift({itemSectionRenderer:{contents:[{chipCloudRenderer:{chips:C('uzum')}}]}})",
-    v7: "s.contents.unshift({shelfRenderer:{content:{horizontalListRenderer:{items:S.map((t,i)=>({buttonViewModel:{title:t,style:'BUTTON_VIEW_MODEL_STYLE_MONO',type:'BUTTON_VIEW_MODEL_TYPE_TONAL',buttonSize:'BUTTON_VIEW_MODEL_SIZE_DEFAULT',state:'BUTTON_VIEW_MODEL_STATE_ACTIVE',onTap:{innertubeCommand:E(i)}}}))}}}})",
-    v8: "s.contents.unshift({horizontalListRenderer:{items:S.map((t,i)=>({chipViewModel:{text:t,selected:!i,tapCommand:{innertubeCommand:E(i)}}}))}},{chipBarViewModel:{chips:S.map((t,i)=>({chipViewModel:{text:t,selected:!i,tapCommand:{innertubeCommand:E(i)}}}))}})",
-  };
-  let i = 0;
-  for (const k in D) {
-    await ev(`window.__ek=(o,s)=>{${Y}${D[k]}};window.__h="";return 1`);
-    console.log("DENEME " + k + " " + await ev(komut("uzum " + ["bag", "asma", "hasat", "pekmez", "fidan", "asi", "budama", "ilac"][i++]))); await bekle(6000);
-    shot("d-" + k); console.log("n/h " + await ev("return (window.__n||0)+' '+(window.__h||'')")); console.log("AGAC " + k + "\n" + (await ev(AGAC("ytlr-search-results"))).split("\n").slice(0, 40).join("\n"));
-  }
+  await ac(false); await ara("çiftçilik üzüm"); await adim("sonuc"); await adim("yukari", "yukari");
+  await adim("shorts-uzeri", "sag"); await adim("shorts", "tamam"); await adim("shorts-asagi", "asagi"); await adim("shorts-video", "tamam"); await adim("shorts-video-geri", "geri");
+  await adim("tekrar-yukari", "yukari"); await adim("izlenmeyen", "sag", "tamam"); await adim("videolar", "sag", "tamam"); await adim("son", "sag", "tamam"); await adim("canli", "sag", "tamam"); await adim("kanal", "sag", "tamam"); await adim("liste", "sag", "tamam");
+  await adim("tumune-don", "sol", "sol", "sol", "sol", "sol", "sol", "sol", "tamam"); await adim("geri1", "geri"); await adim("geri2", "geri"); await adim("geri3", "geri");
+  await ara("asma budama"); await adim("yeni-arama"); await adim("klavye", "yukari", "yukari"); await adim("harf", "tamam"); await adim("ara", "asagi", "asagi", "asagi", "asagi", "asagi");
+  await ara("zxqvkjw qpzmxw vbnqx", "EgJAAQ%3D%3D"); await adim("sonucsuz");
   process.exit(0);
 })().catch((e) => { console.log("HATA", e.stack); process.exit(0); });

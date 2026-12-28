@@ -205,6 +205,67 @@
   });
 })();
 
+// Telefon YouTube'unda arama sonuçlarının üstüne, YouTube uygulamasındaki sekmeler.
+(() => {
+  if (location.hostname !== "m.youtube.com") return;
+  // Değerler YouTube'un kendi arama süzgeçleridir (adresteki "sp").
+  const SEKMELER = [["Tümü", ""], ["Shorts", "EgIQCQ=="], ["Videolar", "EgIQAQ=="], ["Son yüklenenler", "EgIIAw=="],
+    ["Canlı", "EgJAAQ=="], ["Kanallar", "EgIQAg=="], ["Oynatma listeleri", "EgIQAw=="]];
+  const STIL = `.byz-sekmeler{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:8px 12px;position:sticky;top:48px;z-index:3;
+      background:var(--yt-spec-base-background,#fff)}
+    .byz-sekmeler button{flex:none;height:32px;padding:0 12px;border:0;border-radius:8px;font:500 14px/32px Roboto,Arial,sans-serif;
+      background:var(--yt-spec-badge-chip-background,rgba(0,0,0,.05));color:var(--yt-spec-text-primary,#0f0f0f)}
+    .byz-sekmeler button[aria-selected=true]{background:var(--yt-spec-text-primary,#0f0f0f);color:var(--yt-spec-text-primary-inverse,#fff)}`;
+  let serit = null, adres = "";
+
+  const coz = (s) => { try { return decodeURIComponent(s); } catch (e) { return s; } };
+
+  function kur() {
+    const u = new URL(location.href), q = u.searchParams.get("search_query") || u.searchParams.get("q");
+    if (u.pathname !== "/results" || !q) { if (serit) serit.remove(); return; }
+    const liste = document.querySelector("ytm-search ytm-section-list-renderer") || document.querySelector("ytm-section-list-renderer");
+    if (!liste || !liste.parentNode) return;
+    // YouTube kendi sekmelerini gösteriyorsa ikincisi eklenmez.
+    if (document.querySelector("ytm-search ytm-chip-cloud-renderer, ytm-search ytm-feed-filter-chip-bar-renderer")) { if (serit) serit.remove(); return; }
+    if (!serit) {
+      const st = document.createElement("style");
+      st.textContent = STIL;
+      document.head.appendChild(st);
+      serit = document.createElement("div");
+      serit.className = "byz-sekmeler";
+      serit.setAttribute("role", "tablist");
+      for (const [ad, sp] of SEKMELER) {
+        const b = document.createElement("button");
+        b.textContent = ad;
+        b.setAttribute("role", "tab");
+        b.addEventListener("click", () => {
+          if (b.getAttribute("aria-selected") === "true") { scrollTo(0, 0); return; }
+          const y = new URL("/results", location.origin), s = new URLSearchParams(location.search);
+          y.searchParams.set("search_query", s.get("search_query") || s.get("q"));
+          if (sp) y.searchParams.set("sp", sp);
+          sec(b);
+          location.replace(y);   // geri tuşu sekmeleri değil, aramadan öncesini açsın
+        });
+        serit.appendChild(b);
+      }
+      adres = "";
+    }
+    if (serit.nextSibling !== liste) liste.parentNode.insertBefore(serit, liste);
+    if (adres !== location.href) {
+      adres = location.href;
+      const i = SEKMELER.findIndex((x) => x[1] === coz(u.searchParams.get("sp") || ""));
+      sec(serit.children[i]);
+    }
+  }
+
+  function sec(b) {
+    for (const x of serit.children) x.setAttribute("aria-selected", x === b);
+    if (b) serit.scrollLeft = b.offsetLeft - (serit.clientWidth - b.offsetWidth) / 2;
+  }
+
+  setInterval(() => { try { kur(); } catch (e) {} }, 400);
+})();
+
 (() => {
   // Deneme: listedeki sıradaki videoya sayfa içinden geç.
   const n = +(new URLSearchParams(location.search).get("ileri") || 0); if (!n) return;
@@ -218,9 +279,13 @@
 (() => {
   if (location.pathname !== "/results") return;
   const yaz = (b, t) => { for (let i = 0; i < t.length; i += 900) console.log("BYZ " + b + " " + t.slice(i, i + 900)); };
+  const dok = (n) => { const o = []; (function g(e, n) { if (o.length > 60 || n > 16) return; for (const c of e.children) { const r = c.getBoundingClientRect(), s = getComputedStyle(c); if (/^(SCRIPT|STYLE|SVG|svg|IMG|path)$/.test(c.tagName)) continue; if (r.top < 420) o.push("-".repeat(n) + c.tagName.toLowerCase() + (c.id ? "#" + c.id : "") + "." + String(c.className).slice(0, 60) + "[" + [r.left, r.top, r.width, r.height].map(Math.round) + "]" + (s.position !== "static" ? s.position : "") + (s.overflow !== "visible" ? " of=" + s.overflow : "") + (s.display === "none" ? "GIZLI" : "")); g(c, n + 1); } })(document.body, 0); yaz(n, o.join(" ~ ")); };
+  const oz = (n) => yaz(n, location.search.slice(0, 200) + " serit=" + document.querySelectorAll(".byz-sekmeler").length + " secili=" + ((document.querySelector(".byz-sekmeler [aria-selected=true]") || {}).textContent || "yok") + " ilk=" + [...document.querySelectorAll("ytm-search h3, ytm-search h4, .shortsLockupViewModelHostOutsideMetadataTitle, ytm-section-list-renderer h3")].slice(0, 3).map((x) => x.textContent.trim().slice(0, 40)).join(" | ") + " karanlik=" + document.documentElement.hasAttribute("dark"));
   setTimeout(() => {
-    const d = JSON.stringify(window.ytInitialData || {}); yaz("veri", d.length + " " + [...new Set(d.match(/"[a-zA-Z]*[cC]hip[a-zA-Z]*"/g) || [])].join(" ") + " ust=" + Object.keys((window.ytInitialData || {}).contents || {}).join() + " bas=" + JSON.stringify((window.ytInitialData || {}).header || {}).slice(0, 1500));
-    const o = []; (function g(e, n) { if (o.length > 70 || n > 16) return; for (const c of e.children) { const r = c.getBoundingClientRect(), s = getComputedStyle(c); if (/^(SCRIPT|STYLE|SVG|svg|IMG|path)$/.test(c.tagName)) continue; if (r.top < 420) o.push("-".repeat(n) + c.tagName.toLowerCase() + (c.id ? "#" + c.id : "") + "." + String(c.className).slice(0, 70) + "[" + [r.left, r.top, r.width, r.height].map(Math.round) + "]" + (s.position !== "static" ? s.position : "") + (s.display === "none" ? "GIZLI" : "")); g(c, n + 1); } })(document.body, 0);
-    yaz("agac", o.join(" ~ ")); yaz("ekran", innerWidth + "x" + innerHeight + " font=" + getComputedStyle(document.body).fontFamily + " zemin=" + getComputedStyle(document.body).backgroundColor + " html=" + document.documentElement.outerHTML.slice(0, 300) + " kart=" + document.querySelectorAll("ytm-video-with-context-renderer,ytm-shorts-lockup-view-model").length);
-  }, 7000);
+    const d = JSON.stringify(window.ytInitialData || {}); yaz("veri", d.length + " " + [...new Set(d.match(/"[a-zA-Z]*[cC]hip[a-zA-Z]*"/g) || [])].join(" ") + " bas=" + JSON.stringify((window.ytInitialData || {}).header || {}).slice(0, 700));
+    dok("agac"); oz("ozet");
+    if (!/dene=1/.test(location.search)) return;
+    history.pushState({}, "", location.href.replace("&dene=1", "&sp=EgIQAQ%253D%253D")); dispatchEvent(new PopStateEvent("popstate", { state: {} }));
+    setTimeout(() => oz("popstate"), 5000);
+  }, 6500);
 })();

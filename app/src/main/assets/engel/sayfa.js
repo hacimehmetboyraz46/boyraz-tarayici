@@ -143,6 +143,83 @@
     else start();
   }
 
+  // ---------------------------------------------------------------- YouTube'un TV sayfası
+  let eski = false; try { eski = !!localStorage.getItem("byzEski"); } catch (e) {}
+  if (ytTv && !eski) {
+    // YouTube'un karşılamadığı bir ok tuşu sayfanın kendisini bir adım kaydırıyor, üst kısım ekranın dışında
+    // kalıyordu. Bu sayfa içindekileri kendisi yürütür; penceresi hiç kaymaz.
+    addCss("html{overflow:hidden!important}");
+    addEventListener("scroll", () => { if (scrollX || scrollY) scrollTo(0, 0); }, true);
+
+    // Arama sonuçlarının üstünde, telefondaki YouTube'da olan sekmeler. Şeridi YouTube'un kendisi çizer ve gezdirir;
+    // burada yalnızca sunucunun yanıtına eklenir. Süzgeçler YouTube'un kendi arama süzgeçleridir.
+    // TUMU ve IZLENMEYEN süzmez; aramanın sekmeden mi geldiğini ve hangi sekme olduğunu ayırt etmeye yarar.
+    const TUMU = "CAA=", IZLENMEYEN = "EgA=";
+    const SEKMELER = [
+      ["Tümü", TUMU], ["Shorts", "EgIQCQ=="], ["İzlenmeyenler", IZLENMEYEN], ["Videolar", "EgIQAQ=="],
+      ["Son yüklenenler", "EgIIAw=="], ["Canlı", "EgJAAQ=="], ["Kanallar", "EgIQAg=="], ["Oynatma listeleri", "EgIQAw=="],
+    ];
+    const parse = JSON.parse, yaz = JSON.stringify;
+    let aramalar = [];        // son aramalar, en yenisi başta
+    let izlenmeyen = false;   // ekrandaki sonuçlar "İzlenmeyenler" sekmesinin mi
+
+    JSON.stringify = function (o) {
+      try {
+        if (o && typeof o.query === "string" && o.query && o.context && o.context.client) {
+          aramalar = [{ q: o.query, p: decodeURIComponent(o.params || "") }, ...aramalar].slice(0, 12);
+        }
+      } catch (e) {}
+      return yaz.apply(this, arguments);
+    };
+
+    const izlendi = (x) => /"(percentDurationWatched|startPercent)":[1-9]/.test(yaz(x));
+    const ayikla = (l) => { if (izlenmeyen && l && Array.isArray(l.items)) l.items = l.items.filter((x) => !izlendi(x)); };
+
+    const sekmeler = (o) => {
+      const s = o.contents && o.contents.sectionListRenderer;
+      if (!s || !Array.isArray(s.contents) || o.estimatedResults === undefined || !aramalar.length) return;
+      // YouTube bir gün kendi sekmelerini koyarsa ikincisi eklenmesin.
+      if (s.contents.some((x) => x.chipCloudRenderer || (x.shelfRenderer && (x.shelfRenderer.headerRenderer || {}).chipCloudRenderer))) return;
+      const raf = (s.contents.find((x) => x.shelfRenderer) || {}).shelfRenderer;
+      // Yazarken birkaç arama birden yolda olabilir: yanıt, başlığında adı geçen aramanındır.
+      const baslik = raf ? yaz(raf.headerRenderer || "").toLowerCase() : "";
+      const a = aramalar.filter((x) => baslik.includes(x.q.toLowerCase())).sort((x, y) => y.q.length - x.q.length)[0] || aramalar[0];
+      const secili = SEKMELER.findIndex((x) => x[1] === a.p);
+      const serit = {
+        chipCloudRenderer: {
+          selectedIndex: Math.max(0, secili),
+          chips: SEKMELER.map(([ad, p], i) => ({
+            chipCloudChipRenderer: {
+              text: { simpleText: ad },
+              style: { styleType: "STYLE_DEFAULT" },
+              isSelected: i === Math.max(0, secili),
+              navigationEndpoint: { searchEndpoint: { query: a.q, params: encodeURIComponent(p) } },
+            },
+          })),
+        },
+      };
+      izlenmeyen = a.p === IZLENMEYEN;
+      // Yeni aramada seçim ilk videoda başlar, sekmeler bir yukarıdadır; sekme değiştirilince seçim sekmede kalır.
+      if (raf && raf.content) {
+        ayikla(raf.content.horizontalListRenderer);
+        raf.headerRenderer = serit;
+        raf.focusContent = secili < 0;
+      } else {
+        s.contents.unshift(serit);
+        s.selectedIndex = secili < 0 && s.contents.length > 1 ? 1 : 0;
+      }
+    };
+
+    JSON.parse = function () {
+      const o = parse.apply(this, arguments);
+      try {
+        if (o && o.contents) sekmeler(o);
+        else if (o && o.continuationContents) ayikla(o.continuationContents.horizontalListContinuation);
+      } catch (e) {}
+      return o;
+    };
+  }
+
   // ---------------------------------------------------------------- uyku ve sponsor atlama
   let paused = [], asleep = false;
   function sleep(on) {

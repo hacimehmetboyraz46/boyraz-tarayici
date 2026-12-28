@@ -240,7 +240,7 @@
           if (b.getAttribute("aria-selected") === "true") { scrollTo(0, 0); return; }
           const y = new URL("/results", location.origin), s = new URLSearchParams(location.search);
           y.searchParams.set("search_query", s.get("search_query") || s.get("q"));
-          if (sp) y.searchParams.set("sp", sp);
+          if (sp) y.searchParams.set("sp", encodeURIComponent(sp));   // YouTube bu değeri iki kez kodlanmış bekler
           sec(b);
           location.replace(y);   // geri tuşu sekmeleri değil, aramadan öncesini açsın
         });

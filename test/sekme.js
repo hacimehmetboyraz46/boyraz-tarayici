@@ -35,11 +35,20 @@ const komut = (q, p) => `const o=window._yttv||{};for(const k in o){const i=o[k]
   const ac = async (eski) => { await ev(eski ? `localStorage.setItem("byzEski","1")` : `localStorage.removeItem("byzEski")`); await cdp("Page.reload"); await bekle(12000); console.log("AC eski=" + eski + " " + await ev("return location.href+' '+document.title")); };
   const HANGI = process.argv[2];
   if (HANGI !== "sekme") {
+    const YER = `const y=(s)=>{const x=document.querySelector(s);return x?Math.round(x.getBoundingClientRect().top):"-"};const l=[];for(const x of document.querySelectorAll("*"))if(x.scrollTop||x.scrollLeft)l.push(x.tagName.toLowerCase()+"#"+x.id+"."+String(x.className).slice(0,24)+"="+x.scrollTop+"/"+x.scrollLeft);return "kutu="+y("ytlr-search-text-box,ytlr-search-bar")+" kart="+y("ytlr-search-results yt-lockup-view-model")+" kayan="+l.join(" ")`;
+    const CERCEVE = `const o=[];for(const x of document.querySelectorAll("*")){const r=x.getBoundingClientRect();if(r.width>=innerWidth-2&&r.height>=innerHeight-2)o.push(x.tagName.toLowerCase()+"#"+x.id+"."+String(x.className).slice(0,30)+" "+[r.left,r.top,r.width,r.height].map(Math.round)+" pay="+(x.scrollHeight-x.clientHeight)+"/"+(x.scrollWidth-x.clientWidth)+" of="+getComputedStyle(x).overflow)}return o.join(" ~ ")`;
+    // Her parçaya, YouTube'un kendi kodundaki gibi düz focus() verilir; çerçeve kayıyor mu bakılır.
+    const ODAK = `const ilk=document.activeElement,o=[],say={};for(const x of [...document.querySelectorAll("[tabindex],button,[role=button],div#container *")].slice(0,2500)){if(typeof x.focus!=="function")continue;const t=x.getAttribute("tabindex");if(t===null)x.setAttribute("tabindex","-1");x.focus();if(t===null)x.removeAttribute("tabindex");await 0;for(const y of document.querySelectorAll("html,body,#container,#container>*,#container>*>*,#container>*>*>*")){if(y.scrollTop||y.scrollLeft){const k=y.tagName.toLowerCase()+"#"+y.id+"."+String(y.className).slice(0,20)+"="+Math.round(y.scrollTop)+"/"+Math.round(y.scrollLeft);say[k]=(say[k]||0)+1;if(say[k]===1)o.push(k+" <- "+x.tagName.toLowerCase()+"."+String(x.className).slice(0,30)+"@"+Math.round(x.getBoundingClientRect().top)+"h"+Math.round(x.getBoundingClientRect().height));y.scrollTop=0;y.scrollLeft=0}}}if(ilk&&ilk.focus)ilk.focus({preventScroll:true});return Object.keys(say).length+" tür: "+o.slice(0,14).join(" ~ ")`;
+    const IT = `const h=[...document.querySelectorAll("#container *")].filter(x=>{const r=x.getBoundingClientRect();return r.height>4&&r.height<400&&r.width>20&&r.left>=0&&r.left<innerWidth&&r.bottom>innerHeight+30&&r.bottom<innerHeight+60}).pop();const y=h||(()=>{const d=document.createElement("div");d.style.cssText="position:absolute;left:40%;bottom:-40px;width:200px;height:60px";document.querySelector("#container").appendChild(d);return d})();const ilk=document.activeElement;y.setAttribute("tabindex","-1");y.focus();await new Promise(r=>setTimeout(r,400));if(ilk&&ilk.focus)ilk.focus({preventScroll:true});await new Promise(r=>setTimeout(r,400));return (h?"kendi parçası ":"eklenen ")+y.tagName.toLowerCase()+"."+String(y.className).slice(0,30)`;
     for (const eski of [true, false]) {
-      await ac(eski); await ara("ciftcilik uzum"); await adim((eski ? "eski" : "yeni") + "-sonuc");
-      await adim("klavye", "yukari", "yukari"); await adim("klavyeden-asagi", "asagi", "asagi", "asagi", "asagi"); await adim("saga", "sag"); await adim("bosa-asagi", "asagi", "asagi");
-      await adim("video", "tamam"); await adim("videodan-geri", "geri"); await adim("videodan-geri2", "geri");
-      await ara("ciftcilik uzum"); console.log("UZAT " + await ev(uzat)); await adim((eski ? "eski" : "yeni") + "-tasan-sayfada-asagi", "asagi", "asagi");
+      const e = eski ? "eski" : "yeni";
+      await ac(eski); await adim(e + "-anasayfa"); await adim(e + "-anasayfa-asagi", "sag", "asagi", "asagi", "asagi", "asagi"); console.log("YER anasayfa " + await ev(YER));
+      await ara("ciftcilik uzum"); await adim(e + "-sonuc"); console.log("CERCEVE " + (await ev(CERCEVE)).slice(0, 3000)); console.log("YER once " + await ev(YER));
+      console.log("ODAK " + String(await ev(ODAK)).slice(0, 2600)); console.log("YER odaktan-sonra " + await ev(YER));
+      console.log("IT " + await ev(IT)); console.log("YER itildi " + await ev(YER)); shot(e + "-itildi");
+      await adim(e + "-itildi-saga", "sag"); console.log("YER saga " + await ev(YER));
+      console.log("ELLE " + await ev(`document.querySelector("#container").scrollTop=40;await new Promise(r=>setTimeout(r,300));return document.querySelector("#container").scrollTop`)); 
+      await adim(e + "-klavye", "yukari", "yukari", "yukari"); await adim(e + "-geri-asagi", "asagi", "asagi", "asagi", "asagi", "asagi"); console.log("YER son " + await ev(YER));
     }
     process.exit(0);
   }

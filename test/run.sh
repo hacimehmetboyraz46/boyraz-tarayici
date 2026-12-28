@@ -60,7 +60,7 @@ telara) # telefonda arama sekmeleri
   adb shell wm size 720x1600; adb shell wm density 320; sleep 3
   U='https://m.youtube.com/results?search_query=%C3%A7ift%C3%A7ilik%20%C3%BCz%C3%BCm'; con(){ adb logcat -d -v time | tr -d '\r' | grep -oE 'BYZ (veri|agac|ozet|popstate) .*' | cut -c1-1000 | head -${1:-12}; }
   visit 1-tumu "$U" 60 10 5; con
-  adb shell input tap 210 200; sleep 11; shot 2-shorts; con 2 | tail -1 ; con 40 | grep ozet
+  adb shell input tap 230 172; sleep 11; shot 2-shorts; con 2 | tail -1 ; con 40 | grep ozet
   adb shell input swipe 360 1000 360 500 300; sleep 2; shot 3-kaydi
   adb shell cmd uimode night yes; sleep 2; visit 4-koyu "$U&sp=EgIQAQ%253D%253D" 60 10 5; con 40 | grep ozet
   adb shell input swipe 600 200 100 200 300; sleep 1; shot 5-yana

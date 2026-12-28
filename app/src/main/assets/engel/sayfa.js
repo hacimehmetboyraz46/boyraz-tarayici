@@ -146,10 +146,17 @@
   // ---------------------------------------------------------------- YouTube'un TV sayfası
   let eski = false; try { eski = !!localStorage.getItem("byzEski"); } catch (e) {}
   if (ytTv && !eski) {
-    // YouTube'un karşılamadığı bir ok tuşu sayfanın kendisini bir adım kaydırıyor, üst kısım ekranın dışında
-    // kalıyordu. Bu sayfa içindekileri kendisi yürütür; penceresi hiç kaymaz.
-    addCss("html{overflow:hidden!important}");
-    addEventListener("scroll", () => { if (scrollX || scrollY) scrollTo(0, 0); }, true);
+    // YouTube bazı parçalarına odağı "kaydırma" demeden veriyor. Tarayıcı da odağı alan parça görünsün diye bütün
+    // çerçeveyi yukarı itiyor; YouTube bunu geri almadığından üst kısım ekranın dışında kalıyordu.
+    const odak = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function () { return odak.call(this, { preventScroll: true }); };
+    // Başka bir yoldan itilirse de yerine döner. YouTube listelerini kendi yürütür; ekranı kaplayan çerçeveler hiç kaymaz.
+    addEventListener("scroll", (e) => {
+      const x = e.target === document ? document.scrollingElement : e.target;
+      if (!x || (!x.scrollTop && !x.scrollLeft)) return;
+      const r = x.getBoundingClientRect();
+      if (e.target === document || x.id === "container" || (r.width >= innerWidth - 2 && r.height >= innerHeight - 2)) x.scrollTop = x.scrollLeft = 0;
+    }, true);
 
     // Arama sonuçlarının üstünde, telefondaki YouTube'da olan sekmeler. Şeridi YouTube'un kendisi çizer ve gezdirir;
     // burada yalnızca sunucunun yanıtına eklenir. Süzgeçler YouTube'un kendi arama süzgeçleridir.

@@ -211,11 +211,12 @@
   // Değerler YouTube'un kendi arama süzgeçleridir (adresteki "sp").
   const SEKMELER = [["Tümü", ""], ["Shorts", "EgIQCQ=="], ["Videolar", "EgIQAQ=="], ["Son yüklenenler", "EgIIAw=="],
     ["Canlı", "EgJAAQ=="], ["Kanallar", "EgIQAg=="], ["Oynatma listeleri", "EgIQAw=="]];
-  const STIL = `.byz-sekmeler{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:8px 12px;position:sticky;top:48px;z-index:3;
-      background:var(--yt-spec-base-background,#fff)}
-    .byz-sekmeler button{flex:none;height:32px;padding:0 12px;border:0;border-radius:8px;font:500 14px/32px Roboto,Arial,sans-serif;
-      background:var(--yt-spec-badge-chip-background,rgba(0,0,0,.05));color:var(--yt-spec-text-primary,#0f0f0f)}
-    .byz-sekmeler button[aria-selected=true]{background:var(--yt-spec-text-primary,#0f0f0f);color:var(--yt-spec-text-primary-inverse,#fff)}`;
+  const STIL = `.byz-sekmeler{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:8px 12px 12px;
+      --zemin:rgba(0,0,0,.05);--yazi:#0f0f0f;--ters:#fff}
+    .byz-sekmeler.koyu{--zemin:rgba(255,255,255,.1);--yazi:#f1f1f1;--ters:#0f0f0f}
+    .byz-sekmeler button{flex:none;height:32px;margin:0;padding:0 12px;border:0;border-radius:8px;font:500 14px/32px Roboto,Arial,sans-serif;
+      background:var(--zemin);color:var(--yazi)}
+    .byz-sekmeler button[aria-selected=true]{background:var(--yazi);color:var(--ters)}`;
   let serit = null, adres = "";
 
   const coz = (s) => { try { return decodeURIComponent(s); } catch (e) { return s; } };
@@ -251,6 +252,9 @@
       adres = "";
     }
     if (serit.nextSibling !== liste) liste.parentNode.insertBefore(serit, liste);
+    // YouTube koyu görünümdeyse arama kutusunun yazısı açık renktir; şerit ona uyar.
+    const renk = getComputedStyle(document.querySelector(".search-bar-text") || document.body).color.match(/\d+/g) || [0];
+    serit.classList.toggle("koyu", renk[0] > 127);
     if (adres !== location.href) {
       adres = location.href;
       const i = SEKMELER.findIndex((x) => x[1] === coz(u.searchParams.get("sp") || ""));

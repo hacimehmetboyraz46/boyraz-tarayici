@@ -146,17 +146,14 @@
   // ---------------------------------------------------------------- YouTube'un TV sayfası
   let eski = false; try { eski = !!localStorage.getItem("byzEski"); } catch (e) {}
   if (ytTv && !eski) {
-    // YouTube bazı parçalarına odağı "kaydırma" demeden veriyor. Tarayıcı da odağı alan parça görünsün diye bütün
-    // çerçeveyi yukarı itiyor; YouTube bunu geri almadığından üst kısım ekranın dışında kalıyordu.
+    // Sayfa yukarı kayıp üst kısım (arama kutusu, profil) ekranın dışında kalıyordu. YouTube kendi parçalarındaki
+    // kaymayı geri alıyor ama sayfanın tamamı kayarsa dokunmuyor; o burada geri alınır.
+    addEventListener("scroll", (e) => { if (e.target === document && (scrollX || scrollY)) scrollTo(0, 0); }, true);
+    // Kaydıran, "kaydırma" demeden verilen odaktır: tarayıcı odağı alan parçayı göstermek için sayfayı iter.
     const odak = HTMLElement.prototype.focus;
     HTMLElement.prototype.focus = function () { return odak.call(this, { preventScroll: true }); };
-    // Başka bir yoldan itilirse de yerine döner. YouTube listelerini kendi yürütür; ekranı kaplayan çerçeveler hiç kaymaz.
-    addEventListener("scroll", (e) => {
-      const x = e.target === document ? document.scrollingElement : e.target;
-      if (!x || (!x.scrollTop && !x.scrollLeft)) return;
-      const r = x.getBoundingClientRect();
-      if (e.target === document || x.id === "container" || (r.width >= innerWidth - 2 && r.height >= innerHeight - 2)) x.scrollTop = x.scrollLeft = 0;
-    }, true);
+    // YouTube çerçevesini dikeyde ortalar; çerçeve pencereden uzunsa üstü kesilirdi. Artık en fazla üste dayanır.
+    addCss("#container{bottom:auto!important;margin-top:max(0px,(100vh - 45rem)/2)!important}");
 
     // Arama sonuçlarının üstünde, telefondaki YouTube'da olan sekmeler. Şeridi YouTube'un kendisi çizer ve gezdirir;
     // burada yalnızca sunucunun yanıtına eklenir. Süzgeçler YouTube'un kendi arama süzgeçleridir.

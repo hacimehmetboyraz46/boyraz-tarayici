@@ -60,9 +60,9 @@ telara) # telefonda arama sekmeleri
   adb shell wm size 720x1600; adb shell wm density 320; sleep 3
   U='https://m.youtube.com/results?search_query=%C3%A7ift%C3%A7ilik%20%C3%BCz%C3%BCm'; con(){ adb logcat -d -v time | tr -d '\r' | grep -oE 'BYZ (veri|agac|ozet|popstate) .*' | cut -c1-1000 | head -${1:-12}; }
   visit 1-tumu "$U" 60 10 5; con
-  # sekmelere dokun: kaç saniyede açılıyor, doğru sekme seçili mi, sonuç var mı (şerit y=172)
-  dokun(){ adb logcat -c; adb shell input tap $2 172; for i in 1 2 3 4 5 6 7 8 9; do sleep 1; [ $i = 3 ] && shot $1-3sn; done; sleep 2; shot $1; echo "DOKUN $1"; con 40 | grep ozet | tail -1; }
-  dokun 2-shorts 230; dokun 3-videolar 330; dokun 3b-son 420
+  # sekmelere dokun: kaç saniyede açılıyor, doğru sekme seçili mi, sonuç var mı (şerit y=200)
+  dokun(){ adb logcat -c; adb shell input tap $2 200; for i in 1 2 3 4 5 6 7 8 9; do sleep 1; [ $i = 3 ] && shot $1-3sn; done; sleep 2; shot $1; echo "DOKUN $1"; con 40 | grep ozet | tail -1; }
+  dokun 2-shorts 230; dokun 3-videolar 390; dokun 3b-son 620; dokun 3d-kanal 400; dokun 3e-shorts 150
   adb shell input keyevent 4; sleep 6; shot 3c-geri
   adb shell cmd uimode night yes; sleep 2; visit 4-koyu "$U&sp=EgIQAQ%253D%253D" 60 10 5; con 40 | grep ozet
   adb shell input swipe 600 200 100 200 300; sleep 1; shot 5-yana

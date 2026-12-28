@@ -267,6 +267,16 @@
     if (b) serit.scrollLeft = b.offsetLeft - (serit.clientWidth - b.offsetWidth) / 2;
   }
 
+  // Şerit sonuçlarla aynı anda çizilsin, liste sonradan aşağı zıplamasın: liste sayfaya girer girmez eklenir.
+  // YouTube şeridi durmadan çıkarırsa çekişmemek için adres başına en çok 20 kez; gerisi aralıklı bakışa kalır.
+  let kez = 0, son = "";
+  new MutationObserver(() => {
+    if (location.pathname !== "/results" || (serit && serit.isConnected)) return;
+    if (son !== location.href) { son = location.href; kez = 0; }
+    if (kez >= 20) return;
+    try { kur(); } catch (e) {}
+    if (serit && serit.isConnected) kez++;
+  }).observe(document, { childList: true, subtree: true });
   setInterval(() => { try { kur(); } catch (e) {} }, 400);
 })();
 

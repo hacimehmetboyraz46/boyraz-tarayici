@@ -53,14 +53,17 @@ video)
   key 20 23; sleep 2; shot 12a-klavye; adb shell input text merhaba; key 66; step 12-yazi 3
   adb shell input keyevent 3; sleep 1; adb shell am start -n $PKG/.MainActivity --ez tv true; key 4 4 4 4; step 13-ana-sayfa 2 ;;
 tvara) # youtube.com/tv keşfi
-  adb shell wm size; adb shell wm density
-  visit 1-ac 'https://www.youtube.com/' 60 10 20
-  node --experimental-websocket "$(dirname "$0")/kesif.js"; logs 60 ;;
+  adb shell wm size; adb shell wm density; adb shell getprop ro.build.characteristics; adb shell pm list features | grep -iE 'leanback|television'
+  visit 1-ac 'https://www.youtube.com/' 60 10 12
+  timeout 900 node --experimental-websocket "$(dirname "$0")/kesif2.js" $ARG; logs 40 ;;
 telara) # telefonda arama sonucu: sekmeler var mı
   adb shell wm size 720x1600; adb shell wm density 320; sleep 3
-  visit 1-ac 'https://m.youtube.com/' 60 10 10
-  visit 2-ara 'https://m.youtube.com/results?search_query=%C3%A7ift%C3%A7ilik%20%C3%BCz%C3%BCm' 60 10 10
-  adb shell input swipe 360 1000 360 400 300; sleep 2; shot 3-asagi; adb shell input swipe 360 400 360 700 300; sleep 2; shot 4-yukari ;;
+  U='https://m.youtube.com/results?search_query=%C3%A7ift%C3%A7ilik%20%C3%BCz%C3%BCm'; con(){ adb logcat -d -v raw -s GeckoConsole | tr -d '\r' | grep -o 'BYZ .*' | cut -c1-1000; }
+  visit 1-tumu "$U" 60 10 5; con
+  visit 2-shorts "$U&sp=EgIQCQ%253D%253D" 60 9 5; con | grep -E 'veri|ekran'
+  visit 3-video "$U&sp=EgIQAQ%253D%253D" 60 9 5; con | grep ekran
+  visit 4-yeni "$U&sp=CAI%253D" 60 9 5; con | grep ekran
+  visit 5-hafta "$U&sp=EgIIAw%253D%253D" 60 9 5; con | grep ekran ;;
 youtube)
   # Hesap seçme ekranının düzeni değişken: aşağı + 3 sağ her düzende "misafir"e gider.
   visit 1-dogrudan 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' 60 12 40

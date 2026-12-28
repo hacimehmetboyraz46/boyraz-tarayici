@@ -45,9 +45,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { no: "tvara a", sen: tvara, motor: 162, ek: all, api: 34, skin: "-skin 1920x1080", gpu: swangle_indirect }
-          - { no: "tvara b", sen: tvara, motor: 162, ek: all, api: 34, skin: "-skin 1280x720", gpu: swangle_indirect }
-          - { no: "telara", sen: telara, motor: 162, ek: all, api: 34, skin: "", gpu: swangle_indirect }
+          - { no: "js a", sen: tvara, motor: 162, ek: all, api: 34, skin: "-skin 1920x1080", gpu: swangle_indirect, hedef: google_apis, abi: x86_64, arg: "js" }
+          - { no: "js b", sen: tvara, motor: 162, ek: all, api: 34, skin: "-skin 1280x720", gpu: swangle_indirect, hedef: google_apis, abi: x86_64, arg: "js" }
+          - { no: "ime a", sen: tvara, motor: 162, ek: all, api: 34, skin: "-skin 1920x1080", gpu: swangle_indirect, hedef: google_apis, abi: x86_64, arg: "" }
+          - { no: "tv a", sen: tvara, motor: 162, ek: all, api: 33, skin: "", gpu: swangle_indirect, hedef: android-tv, abi: x86, arg: "" }
+          - { no: "tv b", sen: tvara, motor: 162, ek: all, api: 31, skin: "", gpu: swangle_indirect, hedef: android-tv, abi: x86, arg: "" }
+          - { no: "telara", sen: telara, motor: 162, ek: all, api: 34, skin: "", gpu: swangle_indirect, hedef: google_apis, abi: x86_64, arg: "" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -61,10 +64,11 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: google_apis
-          arch: x86_64
+          target: ${{ matrix.hedef }}
+          arch: ${{ matrix.abi }}
+          profile: ${{ matrix.hedef == 'android-tv' && 'tv_1080p' || '' }}
           cores: 4
           ram-size: 4096M
           disk-size: 6000M
           emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back none ${{ matrix.skin }}
-          script: EXT=${{ matrix.ek }} bash test/run.sh ${{ matrix.sen }} "$(ls apk/apk-${{ matrix.motor }}/*x86_64*.apk)" 0
+          script: ARG=${{ matrix.arg }} EXT=${{ matrix.ek }} bash test/run.sh ${{ matrix.sen }} "$(ls apk/apk-${{ matrix.motor }}/*-${{ matrix.abi }}-*.apk)" 0

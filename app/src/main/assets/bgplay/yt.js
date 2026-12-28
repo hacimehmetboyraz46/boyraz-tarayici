@@ -214,3 +214,13 @@
     console.log("BYZ ileri " + (a ? a.href.slice(0, 90) : "yok") + " an " + Math.round(performance.now())); if (a) a.click();
   }, n * 1000);
 })();
+
+(() => {
+  if (location.pathname !== "/results") return;
+  const yaz = (b, t) => { for (let i = 0; i < t.length; i += 900) console.log("BYZ " + b + " " + t.slice(i, i + 900)); };
+  setTimeout(() => {
+    const d = JSON.stringify(window.ytInitialData || {}); yaz("veri", d.length + " " + [...new Set(d.match(/"[a-zA-Z]*[cC]hip[a-zA-Z]*"/g) || [])].join(" ") + " ust=" + Object.keys((window.ytInitialData || {}).contents || {}).join() + " bas=" + JSON.stringify((window.ytInitialData || {}).header || {}).slice(0, 1500));
+    const o = []; (function g(e, n) { if (o.length > 70 || n > 16) return; for (const c of e.children) { const r = c.getBoundingClientRect(), s = getComputedStyle(c); if (/^(SCRIPT|STYLE|SVG|svg|IMG|path)$/.test(c.tagName)) continue; if (r.top < 420) o.push("-".repeat(n) + c.tagName.toLowerCase() + (c.id ? "#" + c.id : "") + "." + String(c.className).slice(0, 70) + "[" + [r.left, r.top, r.width, r.height].map(Math.round) + "]" + (s.position !== "static" ? s.position : "") + (s.display === "none" ? "GIZLI" : "")); g(c, n + 1); } })(document.body, 0);
+    yaz("agac", o.join(" ~ ")); yaz("ekran", innerWidth + "x" + innerHeight + " font=" + getComputedStyle(document.body).fontFamily + " zemin=" + getComputedStyle(document.body).backgroundColor + " html=" + document.documentElement.outerHTML.slice(0, 300) + " kart=" + document.querySelectorAll("ytm-video-with-context-renderer,ytm-shorts-lockup-view-model").length);
+  }, 7000);
+})();

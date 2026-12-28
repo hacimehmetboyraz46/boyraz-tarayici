@@ -34,6 +34,22 @@ const komut = (q, p) => `const o=window._yttv||{};for(const k in o){const i=o[k]
   const uzat = `const d=document.createElement("div");d.style.cssText="position:absolute;left:0;top:0;width:1px;height:"+(innerHeight+60)+"px";document.body.appendChild(d);return document.scrollingElement.scrollHeight`;
   const ac = async (eski) => { await ev(eski ? `localStorage.setItem("byzEski","1")` : `localStorage.removeItem("byzEski")`); await cdp("Page.reload"); await bekle(12000); console.log("AC eski=" + eski + " " + await ev("return location.href+' '+document.title")); };
   const HANGI = process.argv[2];
+  if (HANGI === "itme") {
+    // Çerçeveyi kim geri çekiyor? Değer 16 ms'de bir okunur, elle yazan olursa yeri kaydedilir.
+    const IZ = `const c=document.querySelector("#container"),d=Object.getOwnPropertyDescriptor(Element.prototype,"scrollTop"),yazan=[];Object.defineProperty(c,"scrollTop",{configurable:true,get(){return d.get.call(this)},set(v){yazan.push(v+" "+String(new Error().stack).split("\\n").slice(1,5).join(" < ").slice(0,500));d.set.call(this,v)}});const f0=performance.now(),l=[];d.set.call(c,40);let son=null;while(performance.now()-f0<1500){const v=d.get.call(c)+"/"+(c.scrollHeight-c.clientHeight);if(v!==son){l.push(Math.round(performance.now()-f0)+"ms:"+v);son=v}await new Promise(r=>setTimeout(r,8))}delete c.scrollTop;d.set.call(c,0);return "degerler "+l.join(" ")+" YAZAN "+yazan.join(" || ")`;
+    const TEK = (ms) => `const c=document.querySelector("#container"),ilk=document.activeElement,o=[];let n=0;for(const x of [...c.querySelectorAll("*")]){if(typeof x.focus!=="function"||!x.isConnected)continue;const r0=x.getBoundingClientRect();if(r0.width<2||r0.height<2)continue;const t=x.getAttribute("tabindex");if(t===null)x.setAttribute("tabindex","-1");x.focus();const a=c.scrollTop;if(a){await new Promise(r=>setTimeout(r,${ms}));const b=c.scrollTop;n++;if(o.length<16)o.push(Math.round(a)+">"+Math.round(b)+" "+x.tagName.toLowerCase()+"."+String(x.className).slice(0,24)+"@"+Math.round(r0.top)+"h"+Math.round(r0.height));c.scrollTop=0}if(t===null)x.removeAttribute("tabindex")}if(ilk&&ilk.focus)ilk.focus({preventScroll:true});return n+" parça: "+o.join(" ~ ")+" pay="+(c.scrollHeight-c.clientHeight)`;
+    for (const eski of [true, false]) {
+      const e = eski ? "eski" : "yeni"; await ac(eski); await ara("ciftcilik uzum");
+      const d = await cdp("Runtime.evaluate", { expression: `JSON.stringify([document.querySelector("#container"),document.body,document,window].map(x=>Object.entries(getEventListeners(x)).filter(([k])=>/scroll|focus/.test(k)).map(([k,v])=>k+":"+v.map(y=>String(y.listener).slice(0,220)).join(" ;; "))))`, includeCommandLineAPI: true, returnByValue: true });
+      console.log("DINLEYEN " + e + " " + String(d.result && d.result.result && d.result.result.value).slice(0, 2500));
+      console.log("IZ " + e + " " + await ev(IZ)); console.log("TEK " + e + "-sonuc " + await ev(TEK(300)));
+      await key(K.yukari, K.yukari); await bekle(1500); console.log("TEK " + e + "-klavye " + await ev(TEK(300))); await adim(e + "-klavyede");
+      await key(K.sol, K.sol, K.sol, K.sol, K.sol, K.sol, K.sol, K.sol); await bekle(1500); await adim(e + "-menude"); console.log("TEK " + e + "-menu " + await ev(TEK(300))); console.log("IZ " + e + "-menu " + await ev(IZ));
+      await adim(e + "-anasayfa", "asagi", "tamam"); console.log("TEK " + e + "-anasayfa " + await ev(TEK(300)));
+      await ara("ciftcilik uzum"); await adim(e + "-son"); console.log("YERI " + e + " " + await ev(`return document.querySelector("#container").scrollTop`));
+    }
+    process.exit(0);
+  }
   if (HANGI !== "sekme") {
     const YER = `const y=(s)=>{const x=document.querySelector(s);return x?Math.round(x.getBoundingClientRect().top):"-"};const l=[];for(const x of document.querySelectorAll("*"))if(x.scrollTop||x.scrollLeft)l.push(x.tagName.toLowerCase()+"#"+x.id+"."+String(x.className).slice(0,24)+"="+x.scrollTop+"/"+x.scrollLeft);return "kutu="+y("ytlr-search-text-box,ytlr-search-bar")+" kart="+y("ytlr-search-results yt-lockup-view-model")+" kayan="+l.join(" ")`;
     const CERCEVE = `const o=[];for(const x of document.querySelectorAll("*")){const r=x.getBoundingClientRect();if(r.width>=innerWidth-2&&r.height>=innerHeight-2)o.push(x.tagName.toLowerCase()+"#"+x.id+"."+String(x.className).slice(0,30)+" "+[r.left,r.top,r.width,r.height].map(Math.round)+" pay="+(x.scrollHeight-x.clientHeight)+"/"+(x.scrollWidth-x.clientWidth)+" of="+getComputedStyle(x).overflow)}return o.join(" ~ ")`;

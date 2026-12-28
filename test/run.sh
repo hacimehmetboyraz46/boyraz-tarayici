@@ -1,7 +1,7 @@
 #!/bin/bash
 which convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null 2>&1
 # $1=senaryo (hiz|kumanda|youtube|telefon)  $2=apk  $3=işlemci kotası (yüzde, 0=sınırsız)
-SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|motorlar|yol|guncel|sure|care|ileri|muzik|ytm|yedek|acilis|reklam|mz|kendi|donma) TV=false;; esac; EXT=${EXT:-all}
+SEN=$1; APK=$2; CPU=$3; PKG=com.boyraz.tarayici; O=out; mkdir -p $O; TV=true; case $SEN in telefon|eski|yt|motorlar|yol|guncel|sure|care|ileri|muzik|ytm|yedek|acilis|reklam|mz|kendi|donma|telara) TV=false;; esac; EXT=${EXT:-all}
 adb wait-for-device; adb shell cat /proc/meminfo | head -3
 adb install -r -g "$APK" || exit 1
 adb shell settings put secure immersive_mode_confirmations confirmed; adb logcat -G 16M; adb shell settings put global hide_error_dialogs 1; adb logcat -c
@@ -52,6 +52,15 @@ video)
   key 4; sleep 2; key 20 20 20 23; step 11-reklam-penceresi 3
   key 20 23; sleep 2; shot 12a-klavye; adb shell input text merhaba; key 66; step 12-yazi 3
   adb shell input keyevent 3; sleep 1; adb shell am start -n $PKG/.MainActivity --ez tv true; key 4 4 4 4; step 13-ana-sayfa 2 ;;
+tvara) # youtube.com/tv keşfi
+  adb shell wm size; adb shell wm density
+  visit 1-ac 'https://www.youtube.com/' 60 10 20
+  node --experimental-websocket "$(dirname "$0")/kesif.js"; logs 60 ;;
+telara) # telefonda arama sonucu: sekmeler var mı
+  adb shell wm size 720x1600; adb shell wm density 320; sleep 3
+  visit 1-ac 'https://m.youtube.com/' 60 10 10
+  visit 2-ara 'https://m.youtube.com/results?search_query=%C3%A7ift%C3%A7ilik%20%C3%BCz%C3%BCm' 60 10 10
+  adb shell input swipe 360 1000 360 400 300; sleep 2; shot 3-asagi; adb shell input swipe 360 400 360 700 300; sleep 2; shot 4-yukari ;;
 youtube)
   # Hesap seçme ekranının düzeni değişken: aşağı + 3 sağ her düzende "misafir"e gider.
   visit 1-dogrudan 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' 60 12 40

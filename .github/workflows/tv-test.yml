@@ -45,13 +45,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { no: "kendi a", sen: kendi, motor: 162, ek: all, api: 34, skin: "", gpu: swangle_indirect }
-          - { no: "kendi b", sen: kendi, motor: 162, ek: all, api: 34, skin: "", gpu: swangle_indirect }
-          - { no: "kendi c", sen: kendi, motor: 162, ek: all, api: 34, skin: "", gpu: swangle_indirect }
-          - { no: "kendi d", sen: kendi, motor: 162, ek: all, api: 34, skin: "", gpu: swangle_indirect }
-          - { no: "mz a", sen: mz, motor: 162, ek: all, api: 34, skin: "", gpu: swangle_indirect }
-          - { no: "mztv a", sen: mztv, motor: 162, ek: all, api: 34, skin: "-skin 1280x720", gpu: swangle_indirect }
-          - { no: "mztv b", sen: mztv, motor: 162, ek: all, api: 34, skin: "-skin 1280x720", gpu: swangle_indirect }
+          - { no: "tvara a", sen: tvara, motor: 162, ek: all, api: 34, skin: "-skin 1920x1080", gpu: swangle_indirect }
+          - { no: "tvara b", sen: tvara, motor: 162, ek: all, api: 34, skin: "-skin 1280x720", gpu: swangle_indirect }
+          - { no: "telara", sen: telara, motor: 162, ek: all, api: 34, skin: "", gpu: swangle_indirect }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

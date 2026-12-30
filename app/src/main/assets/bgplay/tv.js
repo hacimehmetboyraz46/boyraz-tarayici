@@ -19,6 +19,9 @@
     '[onclick],[tabindex]:not([tabindex="-1"]),[contenteditable=""],[contenteditable="true"]';
 
   let cur = null, ring = null, timer = 0, idle = 0;
+  let ustTam = false;   // bu gömülü oynatıcıyı üst sayfa tam ekran yaptı
+  let icerde = true;    // kumanda bu pencerenin içinde
+  let giren = null;     // kumandanın içine girdiği gömülü oynatıcı (iframe)
 
   // ---------------------------------------------------------------- aday düğmeler
 
@@ -116,7 +119,9 @@
 
   function draw() {
     if (!ring) return;
-    if (!cur || !cur.isConnected) { ring.style.display = "none"; return; }
+    // Tuşlar gömülü oynatıcının içindeyse çerçeveyi yalnızca o gösterir; tam ekranda hiç gösterilmez.
+    const baskasinda = (cur && cur.tagName === "IFRAME" && (giren === cur || document.activeElement === cur)) || (!isTop && (!icerde || !document.hasFocus()));
+    if (!cur || !cur.isConnected || baskasinda || ustTam || document.fullscreenElement) { ring.style.display = "none"; return; }
     const r = cur.getBoundingClientRect();
     ring.style.display = "block";
     ring.style.left = (r.left - 4) + "px";
@@ -150,18 +155,41 @@
   function ensureVisible(el) {
     const r = el.getBoundingClientRect();
     if (r.top < innerHeight * 0.1 || r.bottom > innerHeight * 0.9 || r.left < 0 || r.right > innerWidth) {
-      el.scrollIntoView({ block: "center", inline: "nearest" });
+      // Gömülü oynatıcıda üst sayfa da kayar; video ekranda dururken yerinden oynamasın.
+      el.scrollIntoView({ block: isTop ? "center" : "nearest", inline: "nearest" });
     }
   }
 
+  const fare = (el, ad, kabarcik, nereye = null) => {
+    const r = el.getBoundingClientRect(), o = { bubbles: kabarcik, relatedTarget: nereye, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    try {
+      el.dispatchEvent(new PointerEvent(ad.replace("mouse", "pointer"), { pointerType: "mouse", ...o }));
+      el.dispatchEvent(new MouseEvent(ad, o));
+    } catch (e) {}
+  };
+
+  /** Seçim düğmeden ayrıldı: üzerine gelince açılan etiketi kapansın. Aynı menünün içinde gezerken menü açık kalır. */
+  function leave(el, nereye = null) {
+    if (!el || !el.isConnected) return;
+    fare(el, "mouseout", true, nereye);
+    for (let e = el; e && !(nereye && e.contains(nereye)); e = e.parentElement) fare(e, "mouseleave", false, nereye);
+  }
+
+  /** Kendini gizleyen oynatıcı düğmeleri fare kımıldamış gibi geri gelsin. */
+  let wokeAt = -9999;
+  function wake() {
+    wokeAt = performance.now();
+    const el = cur && cur.isConnected && cur.tagName !== "IFRAME" ? cur : bigVideo();
+    if (el) fare(el, "mousemove", true);
+  }
+
   function focusOn(el) {
+    if (cur !== el) leave(cur, el);
     cur = el;
     ensureVisible(el);
     // Fareyle üzerine gelinince açılan menüler için.
-    try {
-      el.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
-      el.dispatchEvent(new MouseEvent("mouseenter", { bubbles: false }));
-    } catch (e) {}
+    fare(el, "mouseover", true);
+    fare(el, "mouseenter", false);
     show();
   }
 
@@ -181,6 +209,7 @@
   function watching() {
     const fs = document.fullscreenElement;
     if (fs) return fs.tagName === "VIDEO" ? fs : fs.querySelector("video");
+    if (ustTam) return bigVideo();
     if (cur && cur.isConnected && inView(cur)) return cur.tagName === "VIDEO" ? cur : null;
     const v = bigVideo();
     return v && !v.paused ? v : null;
@@ -248,19 +277,112 @@
     if (!cur || !cur.isConnected || !inView(cur)) { move("down"); return; }
     if (typing(cur)) { cur.focus(); cur.click(); return; }
     if (cur.tagName === "VIDEO") { toggle(cur); return; }
-    if (isTop) {
-      // Gerçek tıklama: uygulama seçili düğmenin ortasına basar.
-      const r = cur.getBoundingClientRect(), vv = window.visualViewport;
-      const k = (vv ? vv.scale : 1) * devicePixelRatio;
-      toApp({
-        t: "tap",
-        x: (r.left + r.width / 2 - (vv ? vv.offsetLeft : 0)) * k,
-        y: (r.top + r.height / 2 - (vv ? vv.offsetTop : 0)) * k,
-      });
-    } else {
-      cur.click();
-    }
+    if (cur.tagName === "IFRAME") enter(cur);
+    const el = cur, tam = isFull(el);
+    wake();
+    const go = () => {
+      if (!el.isConnected) return;
+      if (!reachable(el)) fakeTap(el);
+      else {
+        const [x, y] = center(el);
+        press(x, y);
+      }
+      if (tam) ensureFull(el);
+    };
+    if (reachable(el)) go(); else setTimeout(go, 120);
   }
+
+  /**
+   * Sonraki tuşlar gömülü oynatıcıya gitsin. Oynatıcı iç içe iki pencerenin içindeyse en içteki alır.
+   * Tuşlar ancak içerideki yardımcı "hazırım" deyince verilir; yoksa kumanda orada takılıp kalırdı (eski motorlar).
+   */
+  function enter(f) {
+    // İçeride yardımcı yoksa dokunuş odağı oraya kaptırmasın; kumanda bu sayfada kalsın.
+    setTimeout(() => { if (giren !== f && document.activeElement === f) { window.focus(); f.blur(); draw(); } }, 700);
+    try { f.contentWindow.postMessage({ boyrazGir: true }, "*"); } catch (e) {}
+  }
+
+  // ---------------------------------------------------------------- düğmeye basma
+
+  function center(el) {
+    const orta = (r) => [r.left + r.width / 2, r.top + r.height / 2];
+    const p = orta(el.getBoundingClientRect());
+    const vurur = ([x, y]) => { const t = document.elementFromPoint(x, y); return t && el.contains(t); };
+    // İki satıra bölünmüş bağlantının ortası boşluğa denk gelebilir.
+    return vurur(p) ? p : [...el.getClientRects()].map(orta).find(vurur) || p;
+  }
+
+  /**
+   * Gerçek dokunuş: uygulama o noktaya parmakla basar. Birçok oynatıcı (JW Player gibi) yalnızca bunu dinler,
+   * click() onlara hiç ulaşmaz. Gömülü oynatıcı ekrandaki yerini bilmez; noktayı üst sayfa tamamlar.
+   */
+  function press(x, y) {
+    if (!isTop) { parent.postMessage({ boyrazBas: [x, y] }, "*"); return; }
+    const vv = window.visualViewport, k = (vv ? vv.scale : 1) * devicePixelRatio;
+    toApp({ t: "tap", x: (x - (vv ? vv.offsetLeft : 0)) * k, y: (y - (vv ? vv.offsetTop : 0)) * k });
+  }
+
+  /** Parmak bu düğmeye değer mi? Oynatıcı çubuğu gizlenmişse ya da üstünü görünmez bir örtü kapatmışsa değmez. */
+  function reachable(el) {
+    if (el.tagName === "IFRAME") return true;
+    if (getComputedStyle(el).visibility === "hidden") return false;
+    const t = document.elementFromPoint(...center(el));
+    return !t || el.contains(t) || t.contains(el);
+  }
+
+  /** Parmağın değmediği düğme: dokunuşun olayları doğrudan düğmeye verilir. */
+  function fakeTap(el) {
+    const [x, y] = center(el), o = { bubbles: true, cancelable: true, clientX: x, clientY: y };
+    try {
+      const t = new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+      el.dispatchEvent(new TouchEvent("touchstart", { ...o, touches: [t], targetTouches: [t], changedTouches: [t] }));
+      if (!el.dispatchEvent(new TouchEvent("touchend", { ...o, changedTouches: [t] }))) return;
+    } catch (e) {}
+    try {
+      el.dispatchEvent(new PointerEvent("pointerdown", { ...o, isPrimary: true, pointerType: "mouse" }));
+      el.dispatchEvent(new MouseEvent("mousedown", o));
+      el.dispatchEvent(new PointerEvent("pointerup", { ...o, isPrimary: true, pointerType: "mouse" }));
+      el.dispatchEvent(new MouseEvent("mouseup", o));
+    } catch (e) {}
+    el.click();
+  }
+
+  // ---------------------------------------------------------------- tam ekran
+
+  function isFull(el) {
+    const c = el.className;
+    return /full.?screen|tam.?ekran/i.test([el.id, typeof c === "string" ? c : "", el.title, el.getAttribute("aria-label"),
+      el.getAttribute("data-plyr"), el.getAttribute("data-title"), (el.textContent || "").trim().slice(0, 40)].join(" "));
+  }
+
+  /** Tam ekran düğmesine basıldı ama ekran büyümediyse (ör. site gömülü oynatıcıya izin vermemiş) biz büyütürüz. */
+  function ensureFull(el) {
+    if (document.fullscreenElement || ustTam) return;   // basış tam ekrandan çıkmak içindi
+    setTimeout(() => {
+      if (document.fullscreenElement || ustTam) return;
+      const v = bigVideo() || document.querySelector("video");
+      let kap = v;
+      while (kap && kap !== document.body && !kap.contains(el)) kap = kap.parentElement;
+      fullOrParent(kap && kap !== document.body ? kap : v);
+    }, 700);
+  }
+
+  function fullOrParent(el) {
+    const ust = () => { if (!isTop) parent.postMessage({ boyrazTam: true }, "*"); };
+    if (!el || !document.fullscreenEnabled) { ust(); return; }
+    try { Promise.resolve(el.requestFullscreen()).catch(ust); } catch (e) { ust(); }
+  }
+
+  document.addEventListener("fullscreenchange", () => {
+    const fs = document.fullscreenElement;
+    if (fs) leave(cur);
+    draw();
+    for (const f of document.querySelectorAll("iframe")) {
+      try { f.contentWindow.postMessage({ boyrazTamDurum: fs === f }, "*"); } catch (e) {}
+    }
+  });
+
+  // ---------------------------------------------------------------- kumanda tuşları
 
   const DIR = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
 
@@ -276,22 +398,86 @@
     e.preventDefault();
     e.stopImmediatePropagation();
     if (e.type !== "keydown") return;
-    if (!dir) { if (!e.repeat) activate(); return; }
+    tusla(e.key, e.repeat);
+  }
+
+  function tusla(tus, tekrar) {
+    const dir = DIR[tus];
+    icerde = true;
+    // Tam ekrana girip çıkarken motor odağı üst sayfaya alabiliyor: tuş yine oynatıcının.
+    if (giren && giren === cur && giren.isConnected) {
+      giren.focus();
+      try { giren.contentWindow.postMessage({ boyrazTus: tus, tekrar }, "*"); } catch (e) {}
+      return;
+    }
+    if (!dir) { if (!tekrar) activate(); return; }
     const v = watching();
     if (v && (dir === "left" || dir === "right")) { seek(v, dir === "right" ? 10 : -10); return; }
-    if (v && document.fullscreenElement) return;
-    if (v && !cur) cur = v;
-    move(dir);
+    if (v && (document.fullscreenElement || ustTam)) return;
+    // Oynatıcının düğmeleri gizlenmişse önce geri gelsinler, sonra aralarında gezilsin.
+    const asleep = performance.now() - wokeAt > 1500 && bigVideo();
+    wake();
+    const go = () => { if (v && !cur) cur = v; move(dir); };
+    if (asleep) setTimeout(go, 120); else go();
   }
   addEventListener("keydown", onKey, true);
   addEventListener("keyup", onKey, true);
   addEventListener("keypress", onKey, true);
 
-  // Gömülü oynatıcıdan (iframe) "dışarı çık" isteği.
+  // Kumanda oynatıcıdan çıktı: son düğmenin etiketi açık, çerçevesi üstünde kalmasın.
+  if (!isTop) addEventListener("blur", () => { icerde = false; leave(cur); draw(); });
+
+  // Gömülü oynatıcıyla (iframe) konuşma.
   addEventListener("message", (e) => {
-    if (!on || !e.data || !e.data.boyrazLeave) return;
-    for (const f of document.querySelectorAll("iframe")) {
-      if (f.contentWindow === e.source) { window.focus(); f.blur(); cur = f; move(e.data.boyrazLeave); return; }
+    const m = e.data;
+    if (!on || !m || typeof m !== "object") return;
+    if (!isTop && e.source === parent && typeof m.boyrazTamDurum === "boolean") {
+      if (ustTam !== m.boyrazTamDurum) { ustTam = m.boyrazTamDurum; if (ustTam) leave(cur); draw(); }
+      return;
     }
+    if (!isTop && e.source === parent && m.boyrazTus) {
+      if (DIR[m.boyrazTus] || m.boyrazTus === "Enter") tusla(m.boyrazTus, !!m.tekrar);
+      return;
+    }
+    if (!isTop && e.source === parent && m.boyrazGir) {
+      icerde = true;
+      parent.postMessage({ boyrazHazir: true }, "*");
+      if (bigVideo()) return;
+      const ic = [...document.querySelectorAll("iframe")].find((x) => {
+        const r = x.getBoundingClientRect();
+        return r.width * r.height > innerWidth * innerHeight * 0.5 && getComputedStyle(x).visibility !== "hidden";
+      });
+      if (ic) { cur = ic; enter(ic); }
+      return;
+    }
+    if (!isTop && e.source === parent && m.boyrazCikti) { icerde = false; leave(cur); draw(); return; }
+    if (!m.boyrazLeave && !m.boyrazBas && !m.boyrazTam && !m.boyrazHazir) return;
+    const f = [...document.querySelectorAll("iframe")].find((x) => x.contentWindow === e.source);
+    if (!f) return;
+    if (m.boyrazHazir) { if (cur === f) { giren = f; f.focus(); f.addEventListener("load", () => { if (giren === f) giren = null; }, { once: true }); draw(); } return; }
+    if (m.boyrazLeave) {
+      // Yanda gidecek yer yoksa seçim oynatıcıda kalır.
+      const yan = m.boyrazLeave === "left" || m.boyrazLeave === "right", once = cur;
+      cur = f;
+      if (yan && !pick(m.boyrazLeave, f.getBoundingClientRect(), candidates())) {
+        cur = once;
+        if (!isTop) parent.postMessage({ boyrazLeave: m.boyrazLeave }, "*");
+        return;
+      }
+      giren = null;
+      window.focus();
+      f.blur();
+      e.source.postMessage({ boyrazCikti: true }, "*");
+      move(m.boyrazLeave);
+      return;
+    }
+    // Yalnızca kumandanın içinde olduğu oynatıcı bastırabilir ya da büyüyebilir.
+    if (giren !== f && document.activeElement !== f) return;
+    if (m.boyrazTam) { fullOrParent(f); return; }
+    const r = f.getBoundingClientRect(), s = getComputedStyle(f);
+    const kx = r.width / f.offsetWidth || 1, ky = r.height / f.offsetHeight || 1;
+    const x = r.left + (f.clientLeft + parseFloat(s.paddingLeft) + +m.boyrazBas[0]) * kx;
+    const y = r.top + (f.clientTop + parseFloat(s.paddingTop) + +m.boyrazBas[1]) * ky;
+    if (x > r.left && x < r.right && y > r.top && y < r.bottom) press(x, y);
   });
 })();

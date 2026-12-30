@@ -957,7 +957,8 @@ class MainActivity : Activity() {
         if (title.isNotBlank() && MediaService.title.isBlank()) MediaService.title = title
         val shown = t === cur && browser.visibility == View.VISIBLE
         when (o.optString("t")) {
-            "tap" -> if (shown) tap(o.optDouble("x").toFloat(), o.optDouble("y").toFloat())
+            // Sayfa kendi kendine bastıramaz: dokunuş yalnızca kumandada OK'a yeni basıldıysa yapılır.
+            "tap" -> if (shown && SystemClock.elapsedRealtime() - okAt < 5000) tap(o.optDouble("x").toFloat(), o.optDouble("y").toFloat())
             "toolbar" -> if (shown) findViewById<View>(R.id.btnHome).requestFocus()
             "vidres" -> onVideoResult(o)
             "igres" -> igWaiting?.let { igWaiting = null; it(o) }
@@ -2669,7 +2670,10 @@ class MainActivity : Activity() {
     }
 
     /** Kumanda tuşunu sayfaya (web'e) iletir. */
+    private var okAt = -5000L // kumandada OK'a son basış
+
     private fun sendToPage(e: KeyEvent, code: Int) {
+        if (code == KeyEvent.KEYCODE_ENTER) okAt = SystemClock.elapsedRealtime()
         val v = page
         if (!v.hasFocus()) v.requestFocus()
         v.dispatchKeyEvent(
@@ -2931,7 +2935,8 @@ class MainActivity : Activity() {
     private fun tap(x: Float, y: Float) {
         val v = page
         val m = motor
-        v.requestFocus()
+        // Odak zaten sayfadaysa yeniden istenmez: motor seçimi sayfanın ilk bağlantısına atıyor, gömülü oynatıcıdan çıkarıyordu.
+        if (!v.hasFocus()) v.requestFocus()
         val t = SystemClock.uptimeMillis()
         val downEv = mouseEvent(MotionEvent.ACTION_DOWN, x, y, MotionEvent.BUTTON_PRIMARY, t)
         try { m.touch(downEv) } catch (_: Exception) {}

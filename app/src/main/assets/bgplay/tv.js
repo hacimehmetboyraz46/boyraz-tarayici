@@ -159,19 +159,19 @@
     }
   }
 
-  const fare = (el, ad, kabarcik) => {
-    const r = el.getBoundingClientRect(), o = { bubbles: kabarcik, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+  const fare = (el, ad, kabarcik, nereye = null) => {
+    const r = el.getBoundingClientRect(), o = { bubbles: kabarcik, relatedTarget: nereye, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
     try {
       el.dispatchEvent(new PointerEvent(ad.replace("mouse", "pointer"), { pointerType: "mouse", ...o }));
       el.dispatchEvent(new MouseEvent(ad, o));
     } catch (e) {}
   };
 
-  /** Seçim düğmeden ayrıldı: üzerine gelince açılan etiketi ya da menüsü kapansın. */
-  function leave(el) {
+  /** Seçim düğmeden ayrıldı: üzerine gelince açılan etiketi kapansın. Aynı menünün içinde gezerken menü açık kalır. */
+  function leave(el, nereye = null) {
     if (!el || !el.isConnected) return;
-    fare(el, "mouseout", true);
-    fare(el, "mouseleave", false);
+    fare(el, "mouseout", true, nereye);
+    for (let e = el; e && !(nereye && e.contains(nereye)); e = e.parentElement) fare(e, "mouseleave", false, nereye);
   }
 
   /** Kendini gizleyen oynatıcı düğmeleri fare kımıldamış gibi geri gelsin. */
@@ -183,7 +183,7 @@
   }
 
   function focusOn(el) {
-    if (cur !== el) leave(cur);
+    if (cur !== el) leave(cur, el);
     cur = el;
     ensureVisible(el);
     // Fareyle üzerine gelinince açılan menüler için.
@@ -281,14 +281,14 @@
     wake();
     const go = () => {
       if (!el.isConnected) return;
-      if (hidden(el)) fakeTap(el);
+      if (!reachable(el)) fakeTap(el);
       else {
         const [x, y] = center(el);
         press(x, y);
       }
       if (tam) ensureFull(el);
     };
-    if (hidden(el)) setTimeout(go, 120); else go();
+    if (reachable(el)) go(); else setTimeout(go, 120);
   }
 
   /** Sonraki tuşlar gömülü oynatıcıya gitsin. Oynatıcı iç içe iki pencerenin içindeyse en içteki alır. */
@@ -317,14 +317,15 @@
     toApp({ t: "tap", x: (x - (vv ? vv.offsetLeft : 0)) * k, y: (y - (vv ? vv.offsetTop : 0)) * k });
   }
 
-  /** Düğme o an görünmüyor mu (oynatıcı çubuğu gizlenmiş)? */
-  function hidden(el) {
-    if (getComputedStyle(el).visibility === "hidden") return true;
-    for (let e = el; e && e.nodeType === 1; e = e.parentElement) if (+getComputedStyle(e).opacity === 0) return true;
-    return false;
+  /** Parmak bu düğmeye değer mi? Oynatıcı çubuğu gizlenmişse ya da üstünü görünmez bir örtü kapatmışsa değmez. */
+  function reachable(el) {
+    if (el.tagName === "IFRAME") return true;
+    if (getComputedStyle(el).visibility === "hidden") return false;
+    const t = document.elementFromPoint(...center(el));
+    return !t || el.contains(t) || t.contains(el);
   }
 
-  /** Görünmeyen düğmeye parmakla basılamaz: dokunuşun olayları doğrudan düğmeye verilir. */
+  /** Parmağın değmediği düğme: dokunuşun olayları doğrudan düğmeye verilir. */
   function fakeTap(el) {
     const [x, y] = center(el), o = { bubbles: true, cancelable: true, clientX: x, clientY: y };
     try {

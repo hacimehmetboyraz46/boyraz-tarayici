@@ -21,6 +21,7 @@
   let cur = null, ring = null, timer = 0, idle = 0;
   let ustTam = false;   // bu gömülü oynatıcıyı üst sayfa tam ekran yaptı
   let icerde = true;    // kumanda bu pencerenin içinde
+  let giren = null;     // kumandanın içine girdiği gömülü oynatıcı (iframe)
 
   // ---------------------------------------------------------------- aday düğmeler
 
@@ -119,7 +120,7 @@
   function draw() {
     if (!ring) return;
     // Tuşlar gömülü oynatıcının içindeyse çerçeveyi yalnızca o gösterir; tam ekranda hiç gösterilmez.
-    const baskasinda = (cur && cur.tagName === "IFRAME" && document.activeElement === cur) || (!isTop && (!icerde || !document.hasFocus()));
+    const baskasinda = (cur && cur.tagName === "IFRAME" && (giren === cur || document.activeElement === cur)) || (!isTop && (!icerde || !document.hasFocus()));
     if (!cur || !cur.isConnected || baskasinda || ustTam || document.fullscreenElement) { ring.style.display = "none"; return; }
     const r = cur.getBoundingClientRect();
     ring.style.display = "block";
@@ -296,6 +297,8 @@
    * Tuşlar ancak içerideki yardımcı "hazırım" deyince verilir; yoksa kumanda orada takılıp kalırdı (eski motorlar).
    */
   function enter(f) {
+    // İçeride yardımcı yoksa dokunuş odağı oraya kaptırmasın; kumanda bu sayfada kalsın.
+    setTimeout(() => { if (giren !== f && document.activeElement === f) { window.focus(); f.blur(); draw(); } }, 700);
     try { f.contentWindow.postMessage({ boyrazGir: true }, "*"); } catch (e) {}
   }
 
@@ -395,8 +398,19 @@
     e.preventDefault();
     e.stopImmediatePropagation();
     if (e.type !== "keydown") return;
+    tusla(e.key, e.repeat);
+  }
+
+  function tusla(tus, tekrar) {
+    const dir = DIR[tus];
     icerde = true;
-    if (!dir) { if (!e.repeat) activate(); return; }
+    // Tam ekrana girip çıkarken motor odağı üst sayfaya alabiliyor: tuş yine oynatıcının.
+    if (giren && giren === cur && giren.isConnected) {
+      giren.focus();
+      try { giren.contentWindow.postMessage({ boyrazTus: tus, tekrar }, "*"); } catch (e) {}
+      return;
+    }
+    if (!dir) { if (!tekrar) activate(); return; }
     const v = watching();
     if (v && (dir === "left" || dir === "right")) { seek(v, dir === "right" ? 10 : -10); return; }
     if (v && (document.fullscreenElement || ustTam)) return;
@@ -421,6 +435,10 @@
       if (ustTam !== m.boyrazTamDurum) { ustTam = m.boyrazTamDurum; if (ustTam) leave(cur); draw(); }
       return;
     }
+    if (!isTop && e.source === parent && m.boyrazTus) {
+      if (DIR[m.boyrazTus] || m.boyrazTus === "Enter") tusla(m.boyrazTus, !!m.tekrar);
+      return;
+    }
     if (!isTop && e.source === parent && m.boyrazGir) {
       icerde = true;
       parent.postMessage({ boyrazHazir: true }, "*");
@@ -436,7 +454,7 @@
     if (!m.boyrazLeave && !m.boyrazBas && !m.boyrazTam && !m.boyrazHazir) return;
     const f = [...document.querySelectorAll("iframe")].find((x) => x.contentWindow === e.source);
     if (!f) return;
-    if (m.boyrazHazir) { if (cur === f) { f.focus(); draw(); } return; }
+    if (m.boyrazHazir) { if (cur === f) { giren = f; f.focus(); f.addEventListener("load", () => { if (giren === f) giren = null; }, { once: true }); draw(); } return; }
     if (m.boyrazLeave) {
       // Yanda gidecek yer yoksa seçim oynatıcıda kalır.
       const yan = m.boyrazLeave === "left" || m.boyrazLeave === "right", once = cur;
@@ -446,6 +464,7 @@
         if (!isTop) parent.postMessage({ boyrazLeave: m.boyrazLeave }, "*");
         return;
       }
+      giren = null;
       window.focus();
       f.blur();
       e.source.postMessage({ boyrazCikti: true }, "*");
@@ -453,7 +472,7 @@
       return;
     }
     // Yalnızca kumandanın içinde olduğu oynatıcı bastırabilir ya da büyüyebilir.
-    if (document.activeElement !== f) return;
+    if (giren !== f && document.activeElement !== f) return;
     if (m.boyrazTam) { fullOrParent(f); return; }
     const r = f.getBoundingClientRect(), s = getComputedStyle(f);
     const kx = r.width / f.offsetWidth || 1, ky = r.height / f.offsetHeight || 1;

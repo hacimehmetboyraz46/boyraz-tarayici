@@ -1,0 +1,23 @@
+<!doctype html><meta charset=utf-8><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}
+.jwplayer{position:relative;width:100%;height:100%;background:#000}video{width:100%;height:100%;display:block}
+.ov{position:absolute;inset:0}.bar{position:absolute;left:0;right:0;bottom:0;height:44px;display:flex;justify-content:flex-end;color:#fff;transition:opacity .25s,visibility .25s}
+.jw-flag-user-inactive .bar{opacity:0;visibility:hidden}.bar>div{position:relative;width:44px;height:44px;cursor:pointer;font:14px/44px sans-serif;text-align:center}
+.jw-tooltip{position:absolute;bottom:50px;left:50%;transform:translateX(-50%);background:#fff;color:#333;padding:0 10px;line-height:28px;display:none;white-space:nowrap}.jw-open{display:block}
+.menu{position:absolute;right:20px;bottom:60px;background:#333;color:#fff;padding:20px;display:none}.jw-settings-open .menu{display:block}</style>
+<div class="jwplayer jw-flag-user-inactive"><video src="video.mp4" loop playsinline></video><div class=ov></div><div class=menu>1080p</div><div class=bar></div></div>
+<script>
+// Düğmeler JW Player 8'in dinlediği olayları dinler: touchstart/touchend ve mousedown/mouseup; "click" dinlenmez.
+window.olay=[];{const q=olay.push.bind(olay);olay.push=(x)=>{console.log("OLAY "+x);return q(x)}}setInterval(()=>console.log("OLAY t="+v.currentTime.toFixed(0)+(v.paused?" durdu":" oynuyor")+" ipucu="+document.querySelectorAll(".jw-open").length+" tam="+!!document.fullscreenElement+" "+innerWidth+"x"+innerHeight),4000);const P=document.querySelector(".jwplayer"),v=document.querySelector("video"),bar=document.querySelector(".bar");
+const Q=new URLSearchParams(location.search);if(Q.has("oto")){v.muted=true;v.play()}
+let z=0;const uyan=()=>{P.classList.remove("jw-flag-user-inactive");clearTimeout(z);z=setTimeout(()=>P.classList.add("jw-flag-user-inactive"),Q.has("kalici")?1e7:3000)};
+function ui(el,f){let t=null;el.addEventListener("touchstart",(e)=>{t=e.target},{passive:true});el.addEventListener("touchend",(e)=>{if(!t)return;t=null;if(e.cancelable)e.preventDefault();f("tap:"+e.isTrusted)});
+ el.addEventListener("mousedown",()=>{const u=(e)=>{document.removeEventListener("mouseup",u);f("click:"+e.isTrusted)};document.addEventListener("mouseup",u)})}
+function dug(ad,cls,yazi,f){const b=document.createElement("div");b.className=cls;b.setAttribute("role","button");b.tabIndex=0;b.setAttribute("aria-label",ad);b.textContent=yazi;const i=document.createElement("div");i.className="jw-tooltip";i.textContent=ad;b.append(i);
+ b.addEventListener("mouseover",()=>i.classList.add("jw-open"));b.addEventListener("focus",()=>i.classList.add("jw-open"));b.addEventListener("mouseout",()=>i.classList.remove("jw-open"));b.addEventListener("blur",()=>i.classList.remove("jw-open"));
+ ui(b,(n)=>{olay.push(ad+" "+n);uyan();f()});bar.append(b)}
+dug("15 saniye geri","geri","-15",()=>{v.currentTime-=15});dug("15 saniye ileri","ileri","+15",()=>{v.currentTime+=15});
+dug("Settings","jw-icon-settings","⚙",()=>P.classList.toggle("jw-settings-open"));
+dug("Fullscreen","jw-icon-fullscreen","⤢",()=>{if(document.fullscreenElement)document.exitFullscreen();else P.requestFullscreen().catch(e=>olay.push("RED "+e.message))});
+ui(document.querySelector(".ov"),(n)=>{olay.push("yuzey "+n);if(/^tap/.test(n)){if(P.classList.contains("jw-flag-user-inactive"))uyan();else P.classList.add("jw-flag-user-inactive")}else v.paused?v.play():v.pause()});
+if(Q.has("kalici"))uyan();P.addEventListener("mousemove",uyan);document.addEventListener("fullscreenchange",()=>olay.push("fs "+!!document.fullscreenElement));
+</script>

@@ -45,8 +45,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { no: "telara a", sen: telara, motor: 162, ek: all, api: 34, skin: "", gpu: swangle_indirect, hedef: google_apis, abi: x86_64, arg: "" }
-          - { no: "telara b", sen: telara, motor: 162, ek: all, api: 34, skin: "", gpu: swangle_indirect, hedef: google_apis, abi: x86_64, arg: "" }
+          - { no: "normal 33", sen: oynatici, motor: 162, ek: all, api: 33, skin: "", gpu: swangle_indirect, hedef: android-tv, abi: x86, arg: "a" }
+          - { no: "izinsiz 33", sen: oynatici, motor: 162, ek: all, api: 33, skin: "", gpu: swangle_indirect, hedef: android-tv, abi: x86, arg: "izinsiz" }
+          - { no: "icice 33", sen: oynatici, motor: 162, ek: all, api: 33, skin: "", gpu: swangle_indirect, hedef: android-tv, abi: x86, arg: "i=ara.html" }
+          - { no: "normal 31", sen: oynatici, motor: 162, ek: all, api: 31, skin: "", gpu: swangle_indirect, hedef: android-tv, abi: x86, arg: "a" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

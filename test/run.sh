@@ -56,6 +56,15 @@ tvara) # youtube.com/tv arama sekmeleri ve ekran kayması
   adb shell pm list features | grep -iE 'leanback$'
   visit 1-ac 'https://www.youtube.com/' 60 10 12
   timeout 1100 node --experimental-websocket "$(dirname "$0")/sekme.js" $ARG; logs 30 ;;
+oynatici) # gömülü oynatıcının düğmeleri kumandayla
+  olay(){ echo "=== $1"; sleep ${2:-2}; shot $1; adb logcat -d -v time -s chromium:I AndroidRuntime:E | tr -d '\r' | grep -oE 'OLAY [^"]*|FATAL.*' | tail -12; adb logcat -c; }
+  adb logcat -c; adb shell am start -W -n $PKG/.MainActivity -a android.intent.action.VIEW -d "'$SP/dizi.html?$ARG'" --ez tv true | grep TotalTime; sleep 14; olay 1-sayfa 1
+  key 20 23; olay 2-girdi 1
+  key 20 22; olay 3-ileri-secili 1; key 23; olay 4-ileri-basildi 2
+  key 22 23; olay 5-ayar-acildi 1; key 23 22; olay 6-tamekran-secili 1
+  key 23; olay 7-TAM-EKRAN 4; key 23; olay 8-durdu 2; key 23 22; olay 9-ileri-sardi 2
+  key 4; olay 10-geri-kucuk 3; sleep 4; key 23; olay 11-gizliyken-tam 4; key 4; olay 12-geri 2
+  key 21; olay 13-sol 1; key 19; olay 14-disari 1; key 20 23; olay 15-yeniden 1 ;;
 telara) # telefonda arama sekmeleri
   adb shell wm size 720x1600; adb shell wm density 320; sleep 3
   U='https://m.youtube.com/results?search_query=%C3%A7ift%C3%A7ilik%20%C3%BCz%C3%BCm'; con(){ adb logcat -d -v time | tr -d '\r' | grep -oE 'BYZ (veri|agac|ozet|popstate) .*' | cut -c1-1000 | head -${1:-12}; }

@@ -2951,7 +2951,8 @@ class MainActivity : Activity() {
     private fun tap(x: Float, y: Float) {
         val v = page
         val m = motor
-        v.requestFocus()
+        // Odak zaten sayfadaysa yeniden istenmez: motor seçimi sayfanın ilk bağlantısına atıyor, gömülü oynatıcıdan çıkarıyordu.
+        if (!v.hasFocus()) v.requestFocus()
         val t = SystemClock.uptimeMillis()
         val downEv = mouseEvent(MotionEvent.ACTION_DOWN, x, y, MotionEvent.BUTTON_PRIMARY, t)
         try { m.touch(downEv) } catch (_: Exception) {}

@@ -291,9 +291,11 @@
     if (reachable(el)) go(); else setTimeout(go, 120);
   }
 
-  /** Sonraki tuşlar gömülü oynatıcıya gitsin. Oynatıcı iç içe iki pencerenin içindeyse en içteki alır. */
+  /**
+   * Sonraki tuşlar gömülü oynatıcıya gitsin. Oynatıcı iç içe iki pencerenin içindeyse en içteki alır.
+   * Tuşlar ancak içerideki yardımcı "hazırım" deyince verilir; yoksa kumanda orada takılıp kalırdı (eski motorlar).
+   */
   function enter(f) {
-    f.focus();
     try { f.contentWindow.postMessage({ boyrazGir: true }, "*"); } catch (e) {}
   }
 
@@ -421,6 +423,7 @@
     }
     if (!isTop && e.source === parent && m.boyrazGir) {
       icerde = true;
+      parent.postMessage({ boyrazHazir: true }, "*");
       if (bigVideo()) return;
       const ic = [...document.querySelectorAll("iframe")].find((x) => {
         const r = x.getBoundingClientRect();
@@ -430,9 +433,10 @@
       return;
     }
     if (!isTop && e.source === parent && m.boyrazCikti) { icerde = false; leave(cur); draw(); return; }
-    if (!m.boyrazLeave && !m.boyrazBas && !m.boyrazTam) return;
+    if (!m.boyrazLeave && !m.boyrazBas && !m.boyrazTam && !m.boyrazHazir) return;
     const f = [...document.querySelectorAll("iframe")].find((x) => x.contentWindow === e.source);
     if (!f) return;
+    if (m.boyrazHazir) { if (cur === f) { f.focus(); draw(); } return; }
     if (m.boyrazLeave) {
       // Yanda gidecek yer yoksa seçim oynatıcıda kalır.
       const yan = m.boyrazLeave === "left" || m.boyrazLeave === "right", once = cur;

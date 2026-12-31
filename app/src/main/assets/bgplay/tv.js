@@ -450,6 +450,17 @@
     return hx >= 0 && hy >= 0 && hx < innerWidth && hy < innerHeight ? { x: hx, y: hy } : {};
   }
 
+  /** Düğme ekranın kenarındaysa sayfa yalnızca gerektiği kadar kayar. */
+  function gorunsun(el) {
+    const ust = innerHeight * 0.12, alt = innerHeight * 0.88;
+    let r = el.getBoundingClientRect();
+    const fark = r.bottom > alt ? Math.min(r.bottom - alt, Math.max(0, r.top - ust)) : r.top < ust ? r.top - ust : 0;
+    if (fark) kaydirilan(el.parentElement, true, fark).scrollTop += fark;
+    r = el.getBoundingClientRect();
+    if (!isTop) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    else if (r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
   function buradaBul(s, cerceve, bitti) {
     const { x, y, dir } = s;
     if (!dir) { bitti(yakin(x, y, s.r)); return; }
@@ -458,12 +469,14 @@
       : { left: x - 1, right: x + 1, top: y - 1, bottom: y + 1, width: 2, height: 2 };
     const dik = dir === "up" || dir === "down", yon = dir === "down" || dir === "right" ? 1 : -1;
     const el = altinda(x, y);
-    const en = pick(dir, f, adaylar().filter((c) => c.el !== cerceve && (!alt || c.el !== alt.el) && !(c.el.tagName === "IFRAME" && c.el === el)));
+    // Yana giderken yalnızca aynı sıradakiler: sıra bitince imleç başka yere sıçramasın.
+    const sirada = (r) => dik || (r.top < f.bottom + 20 && r.bottom > f.top - 20 && (dir === "right" ? r.left >= f.right - 6 : r.right <= f.left + 6));
+    const en = pick(dir, f, adaylar().filter((c) => c.el !== cerceve && sirada(c.r) && (!alt || c.el !== alt.el) && !(c.el.tagName === "IFRAME" && c.el === el)));
     if (en) {
       const r = en.r;
       const ara = dir === "down" ? r.top - f.bottom : dir === "up" ? f.top - r.bottom : dir === "right" ? r.left - f.right : f.left - r.right;
       if (ara < (dik ? innerHeight * 0.55 : innerWidth * 0.4)) {
-        ensureVisible(en.el);
+        gorunsun(en.el);
         const [hx, hy] = center(en.el);
         if (hx >= 0 && hy >= 0 && hx < innerWidth && hy < innerHeight) { bitti({ x: hx, y: hy }); return; }
       }
@@ -485,6 +498,13 @@
       const k = yeri(f);
       ilet(f, { ...s, x: (s.x - k.x) / k.kx, y: (s.y - k.y) / k.ky }, (c) => {
         if (c.yok && s.dir) { buradaBul(s, f, bitti); return; }
+        if (c.serbest) {
+          // İçeriyi göremiyoruz (eski motor): küçük adım; ekranın kenarındaysa sayfa kayar.
+          const yon = s.dir === "down" && s.y > innerHeight - 40 ? 1 : s.dir === "up" && s.y < 40 ? -1 : 0;
+          const k = document.scrollingElement, once = k.scrollTop;
+          if (yon) k.scrollTop += yon * innerHeight * 0.3;
+          c = k.scrollTop !== once ? { kaydi: true } : { serbest: true, ince: true };
+        }
         if (typeof c.x === "number") {
           const n = yeri(f);
           c = { ...c, x: n.x + c.x * n.kx, y: n.y + c.y * n.ky };
@@ -539,7 +559,7 @@
     hedef({ is: "hedef", x, y, dir: m.dir || "", r: m.r / k }, (c) => {
       const o = { t: "hedef", no: m.no };
       if (typeof c.x === "number") { o.x = (c.x - ox) * k; o.y = (c.y - oy) * k; }
-      for (const a of ["serbest", "cubuk", "kaydi"]) if (c[a]) o[a] = true;
+      for (const a of ["serbest", "ince", "cubuk", "kaydi"]) if (c[a]) o[a] = true;
       toApp(o);
     });
   });

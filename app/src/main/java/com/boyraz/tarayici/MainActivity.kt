@@ -2884,15 +2884,15 @@ class MainActivity : Activity() {
                 val r = pageRect()
                 imlecGit(r.left + o.optDouble("x").toFloat(), r.top + o.optDouble("y").toFloat())
             }
-            o.optBoolean("serbest") && soru != null -> adimAt(hedefTusu)
+            o.optBoolean("serbest") && soru != null -> adimAt(hedefTusu, if (o.optBoolean("ince")) 34f else 90f)
             else -> hoverAtCursor()
         }
         sonrakiAdim()
     }
 
-    private fun adimAt(k: Int) {
+    private fun adimAt(k: Int, adim: Float = 90f) {
         if (kayiyor) return
-        val a = 90 * d
+        val a = adim * d
         when (k) {
             KeyEvent.KEYCODE_DPAD_UP -> imlecGit(cursor.hx, cursor.hy - a)
             KeyEvent.KEYCODE_DPAD_DOWN -> imlecGit(cursor.hx, cursor.hy + a)

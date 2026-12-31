@@ -521,7 +521,15 @@
       return;
     }
     // Oynatıcının düğmeleri gizlenmişse önce geri gelsinler.
-    if (performance.now() - wokeAt > 1500 && bigVideo()) { wake(); kayit = null; setTimeout(() => buradaBul(s, null, bitti), 120); }
+    if (performance.now() - wokeAt > 1500 && bigVideo()) {
+      wake(); kayit = null;
+      setTimeout(() => buradaBul(s, null, (c) => {
+        if (!c.yok && !c.serbest) { bitti(c); return; }
+        // Yavaş cihazda çubuk daha belirmemiş olabilir: bir kez daha bakılır.
+        wake(); kayit = null;
+        setTimeout(() => buradaBul(s, null, bitti), 280);
+      }), 140);
+    }
     else { wake(); buradaBul(s, null, bitti); }
   }
 

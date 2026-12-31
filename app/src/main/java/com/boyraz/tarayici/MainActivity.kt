@@ -2853,7 +2853,7 @@ class MainActivity : Activity() {
         val b = Runnable { hedefBekle = null; hedefNo++; adimAt(k); sonrakiAdim() }
         hedefTusu = k
         hedefBekle = b
-        cursor.postDelayed(b, if (soruldu) 700L else 0L)
+        cursor.postDelayed(b, if (soruldu) 1300L else 0L)
     }
 
     private var hedefTusu = 0

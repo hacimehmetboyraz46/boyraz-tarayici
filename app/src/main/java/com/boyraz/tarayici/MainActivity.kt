@@ -386,6 +386,20 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        val tut = intent.getIntExtra("tut", 0)
+        if (tut != 0) {
+            window.decorView.postDelayed({
+                val t = SystemClock.uptimeMillis()
+                android.util.Log.i("BOYRAZ", "TUT basla ${cursor.cx},${cursor.cy} sayfa=$scrollY")
+                dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, tut, 0))
+                window.decorView.postDelayed({
+                    android.util.Log.i("BOYRAZ", "TUT birak ${cursor.cx},${cursor.cy} sayfa=$scrollY")
+                    dispatchKeyEvent(KeyEvent(t, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, tut, 0))
+                    window.decorView.postDelayed({ android.util.Log.i("BOYRAZ", "TUT son ${cursor.cx},${cursor.cy} sayfa=$scrollY") }, 700)
+                }, intent.getLongExtra("sure", 500))
+            }, 700)
+            return
+        }
         intent.getStringExtra("sonda")?.let { k -> cur.m.post(JSONObject().put("t", "sonda").put("k", String(android.util.Base64.decode(k, 0)))); Gecko.log("EKRAN " + if (browser.visibility == View.VISIBLE) "sayfa" else "BOYRAZ-ANA"); return }
         if (handleIntent(intent)) kullaniciIstedi = true
     }

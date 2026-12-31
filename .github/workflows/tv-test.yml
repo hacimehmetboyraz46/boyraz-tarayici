@@ -66,5 +66,6 @@ jobs:
           cores: 4
           ram-size: 4096M
           disk-size: 6000M
+          enable-hw-keyboard: true
           emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back none ${{ matrix.skin }}
           script: ARG=${{ matrix.arg }} EXT=${{ matrix.ek }} bash test/run.sh ${{ matrix.sen }} "$(ls apk/apk-${{ matrix.motor }}/*-${{ matrix.abi }}-*.apk)" 0

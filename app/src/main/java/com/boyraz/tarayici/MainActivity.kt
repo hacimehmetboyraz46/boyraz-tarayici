@@ -2934,8 +2934,9 @@ class MainActivity : Activity() {
             val r = pageRect()
             val dx = when (yonTusu) { KeyEvent.KEYCODE_DPAD_LEFT -> -1; KeyEvent.KEYCODE_DPAD_RIGHT -> 1; else -> 0 }
             val dy = when (yonTusu) { KeyEvent.KEYCODE_DPAD_UP -> -1; KeyEvent.KEYCODE_DPAD_DOWN -> 1; else -> 0 }
-            val sag = r.right - 2f
-            val alt = r.bottom - 2f
+            // Ok, kenarda dayanınca da görünsün.
+            val sag = r.right - 16 * d
+            val alt = r.bottom - 26 * d
             val x = cursor.cx + dx * a
             val y = cursor.cy + dy * a
             val kenar = (dx < 0 && x <= r.left + 1) || (dx > 0 && x >= sag) || (dy < 0 && y <= r.top + 1) || (dy > 0 && y >= alt)

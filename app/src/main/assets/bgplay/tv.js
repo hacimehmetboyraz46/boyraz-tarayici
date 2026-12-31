@@ -1,12 +1,13 @@
-// Boyraz Tarayıcı — TV kumandası: imleç yok, ok tuşlarıyla düğmeden düğmeye gezilir.
+// Boyraz Tarayıcı — TV kumandası: ya fare imleci (düğmelere kendiliğinden oturur) ya da düğmeden düğmeye gezinme.
 (function () {
   // YouTube'un TV arayüzü (youtube.com/tv) tuşları kendisi yönetir.
   if (/(^|\.)youtube\.com$/.test(location.hostname) && location.pathname.startsWith("/tv")) return;
 
-  let on = false;
+  let on = false;      // düğmeden düğmeye gezinme
+  let imlec = false;   // fare imleci
   function ask(n) {
     browser.runtime.sendNativeMessage("boyraz", { t: "tvnav" }).then(
-      (r) => { on = r === true; },
+      (r) => { on = r === true; imlec = !!(r && r.imlec); },
       () => { if (n < 6) setTimeout(() => ask(n + 1), 700); });
   }
   ask(0);
@@ -382,6 +383,194 @@
     }
   });
 
+  // ---------------------------------------------------------------- fare imleci
+  // İmleci uygulama çizer ve gezdirir; "bu yönde basılacak ne var" sorusunu sayfa yanıtlar.
+  // Nokta gömülü oynatıcının içindeyse soru oraya iletilir, yanıt o pencerenin yeriyle toplanıp yukarı döner.
+
+  let kayit = null;                 // son bulunan düğmeler (art arda basışta sayfa yeniden taranmasın)
+  const sessiz = new WeakMap();     // yardımcının giremediği gömülü pencereler (eski motorlar)
+  const bekleyen = new Map();
+  let soruNo = 0;
+  let imlecte = null;               // imlecin içinde durduğu gömülü pencere
+
+  function adaylar() {
+    const t = performance.now();
+    if (!kayit || t - kayit.t > 400 || kayit.x !== scrollX || kayit.y !== scrollY) {
+      kayit = { t, x: scrollX, y: scrollY, l: candidates().filter((c) => c.el.tagName !== "IFRAME" || (c.r.width > 120 && c.r.height > 60)) };
+    }
+    return kayit.l;
+  }
+
+  /** Gömülü pencerenin içindeki (0,0) noktasının bu sayfadaki yeri ve ölçeği. */
+  function yeri(f) {
+    const r = f.getBoundingClientRect(), s = getComputedStyle(f);
+    const kx = r.width / f.offsetWidth || 1, ky = r.height / f.offsetHeight || 1;
+    return { r, kx, ky, x: r.left + (f.clientLeft + parseFloat(s.paddingLeft)) * kx, y: r.top + (f.clientTop + parseFloat(s.paddingTop)) * ky };
+  }
+
+  const altinda = (x, y) => document.elementFromPoint(Math.max(0, Math.min(innerWidth - 1, x)), Math.max(0, Math.min(innerHeight - 1, y)));
+
+  /** Soruyu gömülü pencereye iletir; içeride yardımcı yoksa "serbest" döner: imleç orada kendi başına gezer. */
+  function ilet(f, soru, bitti) {
+    if (performance.now() - (sessiz.get(f) ?? -1e9) < 5000) { bitti({ serbest: true }); return; }
+    const no = ++soruNo;
+    const sus = setTimeout(() => { sessiz.set(f, performance.now()); bekleyen.delete(no); bitti({ serbest: true }); }, 150);
+    bekleyen.set(no, { f, sus, bitti });
+    try { f.contentWindow.postMessage({ boyrazSoru: { ...soru, no } }, "*"); } catch (e) {}
+  }
+
+  function kaydirilan(el, dikey, yon) {
+    for (let e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+      const bos = dikey ? e.scrollHeight - e.clientHeight : e.scrollWidth - e.clientWidth;
+      if (bos < 8 || !/auto|scroll|overlay/.test(getComputedStyle(e)[dikey ? "overflowY" : "overflowX"])) continue;
+      const p = dikey ? e.scrollTop : e.scrollLeft;
+      if (yon > 0 ? p < bos - 1 : p > 1) return e;
+    }
+    return document.scrollingElement || document.documentElement;
+  }
+
+  const uzak = (r, x, y) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+
+  /** Noktanın üstünde durduğu düğme (iç içeyse en küçüğü); video gibi büyük alanlar sayılmaz. */
+  function ustunde(x, y) {
+    let b = null;
+    for (const c of adaylar()) if (uzak(c.r, x, y) === 0 && c.a < innerWidth * innerHeight * 0.3 && (!b || c.a < b.a)) b = c;
+    return b;
+  }
+
+  /** En yakın düğmeye oturur: imleç bırakıldığında tam üstüne gelsin. */
+  function yakin(x, y, r) {
+    let b = ustunde(x, y), bu = r;
+    if (!b) for (const c of adaylar()) {
+      const u = uzak(c.r, x, y);
+      if (u > 0 && u < bu && c.el.tagName !== "IFRAME" && c.el.tagName !== "VIDEO") { bu = u; b = c; }
+    }
+    if (!b) return {};
+    const [hx, hy] = center(b.el);
+    return hx >= 0 && hy >= 0 && hx < innerWidth && hy < innerHeight ? { x: hx, y: hy } : {};
+  }
+
+  function buradaBul(s, cerceve, bitti) {
+    const { x, y, dir } = s;
+    if (!dir) { bitti(yakin(x, y, s.r)); return; }
+    const alt = cerceve ? null : ustunde(x, y);
+    const f = cerceve ? cerceve.getBoundingClientRect() : alt ? alt.el.getBoundingClientRect()
+      : { left: x - 1, right: x + 1, top: y - 1, bottom: y + 1, width: 2, height: 2 };
+    const dik = dir === "up" || dir === "down", yon = dir === "down" || dir === "right" ? 1 : -1;
+    const el = altinda(x, y);
+    const en = pick(dir, f, adaylar().filter((c) => c.el !== cerceve && (!alt || c.el !== alt.el) && !(c.el.tagName === "IFRAME" && c.el === el)));
+    if (en) {
+      const r = en.r;
+      const ara = dir === "down" ? r.top - f.bottom : dir === "up" ? f.top - r.bottom : dir === "right" ? r.left - f.right : f.left - r.right;
+      if (ara < (dik ? innerHeight * 0.55 : innerWidth * 0.4)) {
+        ensureVisible(en.el);
+        const [hx, hy] = center(en.el);
+        if (hx >= 0 && hy >= 0 && hx < innerWidth && hy < innerHeight) { bitti({ x: hx, y: hy }); return; }
+      }
+    }
+    if (dik) {
+      const k = kaydirilan(el, true, yon), once = k.scrollTop;
+      k.scrollTop += yon * 0.45 * Math.min(k.clientHeight, innerHeight);
+      if (k.scrollTop !== once) { kayit = null; bitti({ ...yakin(x, y, 90), kaydi: true }); return; }
+      if (isTop && yon < 0 && y < innerHeight * 0.25) { bitti({ cubuk: true }); return; }
+    }
+    // Yakında düğme yok: imleç o yöne bir adım kayar. Gömülü pencerede yanıtı üst sayfa arar.
+    bitti(isTop ? { serbest: true } : { yok: true });
+  }
+
+  function hedef(s, bitti) {
+    const f = altinda(s.x, s.y);
+    imlecte = f && f.tagName === "IFRAME" ? f : null;
+    if (imlecte) {
+      const k = yeri(f);
+      ilet(f, { ...s, x: (s.x - k.x) / k.kx, y: (s.y - k.y) / k.ky }, (c) => {
+        if (c.yok && s.dir) { buradaBul(s, f, bitti); return; }
+        if (typeof c.x === "number") {
+          const n = yeri(f);
+          c = { ...c, x: n.x + c.x * n.kx, y: n.y + c.y * n.ky };
+          if (!(c.x > n.r.left && c.x < n.r.right && c.y > n.r.top && c.y < n.r.bottom)) c = {};
+        }
+        bitti(c);
+      });
+      return;
+    }
+    // Oynatıcının düğmeleri gizlenmişse önce geri gelsinler.
+    if (performance.now() - wokeAt > 1500 && bigVideo()) { wake(); kayit = null; setTimeout(() => buradaBul(s, null, bitti), 120); }
+    else { wake(); buradaBul(s, null, bitti); }
+  }
+
+  /** Tam ekranda sarma ve durdurma: video hangi penceredeyse orada yapılır. */
+  function videoya(s, bitti) {
+    const v = watching() || bigVideo();
+    if (v) { if (s.a === "seek") seek(v, s.s); else toggle(v); bitti({ tamam: true }); return; }
+    const f = [...document.querySelectorAll("iframe")].map((el) => ({ el, r: el.getBoundingClientRect() }))
+      .filter((c) => c.r.width * c.r.height > innerWidth * innerHeight * 0.3).sort((a, b) => b.r.width * b.r.height - a.r.width * a.r.height)[0];
+    if (f) ilet(f.el, s, bitti); else bitti({});
+  }
+
+  const soruyuYap = (s, bitti) => (s.is === "video" ? videoya : hedef)(s, bitti);
+
+  // Basılı tutunca sayfa kenarında akıcı kaydırma; uygulama sürdürmezse kendiliğinden durur.
+  let kay = null;
+  function kaydir(m) {
+    const calisiyor = kay;
+    if (!m.vx && !m.vy) { kay = null; return; }
+    const dik = !!m.vy, yon = Math.sign(m.vx || m.vy);
+    kay = { el: calisiyor && calisiyor.yon === yon && calisiyor.dik === dik ? calisiyor.el : kaydirilan(altinda(m.x, m.y), dik, yon), dik, yon, hiz: m.vx || m.vy, son: performance.now() };
+    if (calisiyor) return;
+    let t = performance.now(), kalan = 0;
+    const adim = (n) => {
+      if (!kay || performance.now() - kay.son > 500) { kay = null; return; }
+      kalan += kay.hiz * Math.min(50, Math.max(0, n - t)) / 1000; t = n;
+      const p = Math.trunc(kalan); kalan -= p;
+      if (p) kay.el.scrollBy({ [kay.dik ? "top" : "left"]: p, behavior: "instant" });
+      requestAnimationFrame(adim);
+    };
+    requestAnimationFrame(adim);
+  }
+
+  if (isTop && browser.komut) browser.komut((m) => {
+    if (!imlec || !/^(hedef|kaydir|imvid)$/.test(m.t)) return;
+    const vv = window.visualViewport, k = (vv ? vv.scale : 1) * devicePixelRatio;
+    const ox = vv ? vv.offsetLeft : 0, oy = vv ? vv.offsetTop : 0;
+    const x = m.x / k + ox, y = m.y / k + oy;
+    if (m.t === "imvid") { videoya({ is: "video", a: m.a, s: m.s }, (c) => { if (!c.tamam) toApp({ t: "vidyok", a: m.a, s: m.s }); }); return; }
+    if (m.t === "kaydir") { kaydir({ x, y, vx: m.vx / k, vy: m.vy / k }); return; }
+    hedef({ is: "hedef", x, y, dir: m.dir || "", r: m.r / k }, (c) => {
+      const o = { t: "hedef", no: m.no };
+      if (typeof c.x === "number") { o.x = (c.x - ox) * k; o.y = (c.y - oy) * k; }
+      for (const a of ["serbest", "cubuk", "kaydi"]) if (c[a]) o[a] = true;
+      toApp(o);
+    });
+  });
+
+  addEventListener("message", (e) => {
+    const m = e.data;
+    if (!imlec || !m || typeof m !== "object") return;
+    if (m.boyrazSoru && !isTop && e.source === parent) {
+      const no = m.boyrazSoru.no;
+      parent.postMessage({ boyrazAldim: no }, "*");
+      soruyuYap(m.boyrazSoru, (c) => parent.postMessage({ boyrazYanit: { ...c, no } }, "*"));
+      return;
+    }
+    const no = m.boyrazAldim || (m.boyrazYanit && m.boyrazYanit.no), b = bekleyen.get(no);
+    if (!b || b.f.contentWindow !== e.source) return;
+    clearTimeout(b.sus);
+    if (m.boyrazYanit) { bekleyen.delete(no); b.bitti(m.boyrazYanit); }
+    else b.sus = setTimeout(() => { bekleyen.delete(no); b.bitti({ serbest: true }); }, 400);
+  });
+
+  // İmleçle tam ekran düğmesine basıldı ama site izin vermiyorsa ekranı biz büyütürüz.
+  addEventListener("pointerdown", (e) => {
+    if (!imlec || !e.isTrusted) return;
+    let el = e.target;
+    for (let n = 0; n < 4 && el && el.getAttribute; n++, el = el.parentElement) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 160 || r.height > 120) return;
+      if (isFull(el)) { ensureFull(el); return; }
+    }
+  }, true);
+
   // ---------------------------------------------------------------- kumanda tuşları
 
   const DIR = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
@@ -430,7 +619,7 @@
   // Gömülü oynatıcıyla (iframe) konuşma.
   addEventListener("message", (e) => {
     const m = e.data;
-    if (!on || !m || typeof m !== "object") return;
+    if (!m || typeof m !== "object" || !(on || (imlec && (m.boyrazTam || "boyrazTamDurum" in m)))) return;
     if (!isTop && e.source === parent && typeof m.boyrazTamDurum === "boolean") {
       if (ustTam !== m.boyrazTamDurum) { ustTam = m.boyrazTamDurum; if (ustTam) leave(cur); draw(); }
       return;
@@ -472,7 +661,7 @@
       return;
     }
     // Yalnızca kumandanın içinde olduğu oynatıcı bastırabilir ya da büyüyebilir.
-    if (giren !== f && document.activeElement !== f) return;
+    if (giren !== f && imlecte !== f && document.activeElement !== f) return;
     if (m.boyrazTam) { fullOrParent(f); return; }
     const r = f.getBoundingClientRect(), s = getComputedStyle(f);
     const kx = r.width / f.offsetWidth || 1, ky = r.height / f.offsetHeight || 1;

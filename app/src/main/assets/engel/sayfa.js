@@ -13,6 +13,7 @@
   // Telefondaki eklentiyle aynı betikler kullanılsın diye eklenti arayüzünün küçük bir taklidi.
   const listeners = [];
   const browser = {
+    komut(f) { listeners.push(f); },
     runtime: {
       sendNativeMessage(_, m) {
         try {

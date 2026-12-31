@@ -62,6 +62,7 @@ import org.mozilla.geckoview.WebResponse
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.Locale
+import kotlin.math.max
 import kotlin.math.min
 
 /** youtube.com/tv yalnızca televizyon tarayıcılarına açılır. */
@@ -137,8 +138,8 @@ class MainActivity : Activity() {
     private var playingTab: Tab? = null
     private var isTv = false
     private var fullScreen = false
-    /** TV'de eski imleç (fare) modu; varsayılan kapalı: ok tuşları düğmeden düğmeye gider. */
-    private var cursorMode = false
+    /** TV'de fare imleci (varsayılan); kapatılırsa ok tuşları çerçeveyle düğmeden düğmeye gider. */
+    private var cursorMode = true
     private var backLong: Runnable? = null
     private var backWasLong = false
     private var ytTvBlockedUntil = 0L
@@ -167,7 +168,7 @@ class MainActivity : Activity() {
         isTv = ui.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
             packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
         setContentView(R.layout.activity_main)
-        cursorMode = getSharedPreferences("app", MODE_PRIVATE).getBoolean("cursorMode", false)
+        cursorMode = getSharedPreferences("app", MODE_PRIVATE).getBoolean("imlec", true)
 
         home = findViewById(R.id.home)
         browser = findViewById(R.id.browser)
@@ -273,6 +274,7 @@ class MainActivity : Activity() {
         (home as ViewGroup).descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         browser.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         if (isTv && home.visibility == View.VISIBLE) grid.post { grid.getChildAt(0)?.requestFocus() }
+        imlecGoster()
     }
 
     private fun showUpdateWall(info: Updater.Info, force: Boolean = false) {
@@ -705,6 +707,7 @@ class MainActivity : Activity() {
             page.requestFocus()
             if (!ytHintShown) { ytHintShown = true; toast("Ana ekran için Geri tuşunu basılı tut") }
         } else if (!hide) toolbar.visibility = View.VISIBLE
+        imlecGoster()
     }
 
     private fun renderDownloadBtn() {
@@ -940,7 +943,7 @@ class MainActivity : Activity() {
 
     /** Sayfadaki yardımcının hemen yanıt beklediği sorular; soru değilse null. */
     private fun pageAsk(t: Tab?, o: JSONObject): Any? = when (o.optString("t")) {
-        "tvnav" -> isTv && !cursorMode
+        "tvnav" -> if (isTv && cursorMode) JSONObject().put("imlec", true) else isTv
         "resume" -> if (t == null) null else {
             val match = t.resumeAt > 0 && SystemClock.elapsedRealtime() < t.resumeUntil &&
                 kotlin.math.abs(o.optDouble("dur") - t.resumeDur) < 3
@@ -960,6 +963,8 @@ class MainActivity : Activity() {
             // Sayfa kendi kendine bastıramaz: dokunuş yalnızca kumandada OK'a yeni basıldıysa yapılır.
             "tap" -> if (shown && SystemClock.elapsedRealtime() - okAt < 5000) tap(o.optDouble("x").toFloat(), o.optDouble("y").toFloat())
             "toolbar" -> if (shown) findViewById<View>(R.id.btnHome).requestFocus()
+            "hedef" -> if (shown) hedefGeldi(o)
+            "vidyok" -> if (shown) videoYok(o)
             "vidres" -> onVideoResult(o)
             "igres" -> igWaiting?.let { igWaiting = null; it(o) }
             "atlandi" -> toast("Sponsor kısmı atlandı")
@@ -1226,6 +1231,11 @@ class MainActivity : Activity() {
         toolbar.visibility = if (on) View.GONE else View.VISIBLE
         setFullscreenUi(on)
         renderTvChrome()
+        // Tam ekranda imleç hemen çekilir ki sağ/sol videoyu sarsın; küçülünce geri gelir.
+        if (isTv && cursorMode) {
+            imlecDur()
+            if (on) cursor.gizle() else { cursor.uyusun = false; cursor.wake(); imlecGoster() }
+        }
         if (isTv) return
         if (on) {
             // Video boyutu bildirilmezse (bazı siteler) varsayılan: yatay.
@@ -1466,14 +1476,11 @@ class MainActivity : Activity() {
         if (::cur.isInitialized) wake(cur)
         home.visibility = View.GONE
         browser.visibility = View.VISIBLE
-        if (isTv && cursorMode) {
-            cursor.visibility = View.VISIBLE
-            cursor.post { cursor.centerIfUnset() }
-        } else cursor.visibility = View.GONE
         loadPending()
         renderTvChrome()
         scheduleSave()
         page.requestFocus()
+        imlecGoster()
     }
 
     /**
@@ -1963,13 +1970,10 @@ class MainActivity : Activity() {
 
     private fun toggleCursorMode() {
         cursorMode = !cursorMode
-        getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("cursorMode", cursorMode).apply()
-        if (browser.visibility == View.VISIBLE) {
-            cursor.visibility = if (cursorMode) View.VISIBLE else View.GONE
-            cursor.post { cursor.centerIfUnset() }
-        }
+        getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("imlec", cursorMode).apply()
+        imlecGoster()
         motor.reload()
-        toast(if (cursorMode) "İmleç modu açık" else "Düğme modu: ok tuşlarıyla gez, OK ile seç")
+        toast(if (cursorMode) "İmleç açık: ok tuşlarına bas, düğmelere kendi gider; basılı tutunca kayar" else "Düğme modu: ok tuşlarıyla gez, OK ile seç")
     }
 
     private fun tabsDialog() {
@@ -2449,6 +2453,7 @@ class MainActivity : Activity() {
             (home as ViewGroup).descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             browser.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             if (isTv && home.visibility == View.VISIBLE) grid.post { grid.getChildAt(0)?.requestFocus() }
+            imlecGoster()
         }
         fun render() {
             val sl = slides[i]
@@ -2596,7 +2601,7 @@ class MainActivity : Activity() {
         if (isTv && browser.visibility == View.VISIBLE) {
             if (toolbar.hasFocus()) {
                 if (k == KeyEvent.KEYCODE_DPAD_DOWN && (!urlBar.hasFocus() || !imeShown())) {
-                    if (down) { hideKeyboard(); page.requestFocus() }
+                    if (down) { hideKeyboard(); page.requestFocus(); imlecGoster() }
                     return true
                 }
                 return super.dispatchKeyEvent(e)
@@ -2624,9 +2629,8 @@ class MainActivity : Activity() {
                 KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD,
                 KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { if (down) seekVideo(-10); return true }
             }
-            // Video oynarken imleç gizliyse: sol/sağ = geri/ileri sar, OK = durdur/oynat,
-            // yukarı/aşağı = imleci geri getir (YouTube TV uygulamasındaki gibi).
-            if ((fullScreen || pagePlaying || MediaService.playing) && cursor.faded()) {
+            // Tam ekranda imleç gizliyken: sol/sağ = geri/ileri sar, OK = durdur/oynat, yukarı/aşağı = imleç geri gelir.
+            if (fullScreen && cursor.faded()) {
                 when (k) {
                     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                         if (down && e.repeatCount % 4 == 0) {
@@ -2636,6 +2640,7 @@ class MainActivity : Activity() {
                     }
                     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
                     KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                        if (down && e.repeatCount == 0) okBasildi = false
                         if (e.action == KeyEvent.ACTION_UP) toggleVideo()
                         return true
                     }
@@ -2644,15 +2649,17 @@ class MainActivity : Activity() {
             when (k) {
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    if (down) moveCursor(k, e.repeatCount)
+                    if (down) { if (e.repeatCount == 0) imlecBasla(k) } else imlecBirak(k)
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
                 KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
-                    if (down && e.repeatCount == 0) cursor.setPressed2(true)
+                    if (down && e.repeatCount == 0) { okBasildi = true; cursor.setPressed2(true) }
+                    // Basış başka ekranda başladıysa (ör. ana ekrandaki kutu) bırakılışı sayfaya tıklama sayılmaz.
                     if (e.action == KeyEvent.ACTION_UP) {
                         cursor.setPressed2(false)
-                        clickAtCursor()
+                        if (okBasildi) clickAtCursor()
+                        okBasildi = false
                     }
                     return true
                 }
@@ -2719,6 +2726,7 @@ class MainActivity : Activity() {
                 hideKeyboard()
                 urlBar.setText(displayUrl(currentUrl))
                 page.requestFocus()
+                imlecGoster()
             }
             browser.visibility == View.VISIBLE -> if (!muzikAdimi(false)) sayfaGeri()
             // Ana ekrandayken geri: açık sayfaya (yenilemeden) dön.
@@ -2774,36 +2782,184 @@ class MainActivity : Activity() {
         return Rect(l, t, l + v.width, t + v.height)
     }
 
-    private fun moveCursor(k: Int, repeat: Int) {
+    // Kısa basış: o yöndeki en yakın düğmenin üstüne atlar (yeri sayfa söyler).
+    // Basılı tutma: imleç giderek hızlanarak kayar, bırakınca en yakın düğmeye oturur; kenarda sayfa kayar.
+    private var okBasildi = false
+    private var yonTusu = 0
+    private var kayiyor = false
+    private var kayBasi = 0L
+    private var kayAni = 0L
+    private var hoverAni = 0L
+    private var kaydirmaAni = 0L
+    private var hedefNo = 0
+    private var hedefBekle: Runnable? = null
+
+    private fun imlecGoster() {
+        val acik = isTv && cursorMode && browser.visibility == View.VISIBLE && !isYoutubeTv(currentUrl) &&
+            !toolbar.hasFocus() && closeIntro == null
+        if (!acik) { imlecDur(); cursor.visibility = View.GONE; return }
+        if (cursor.visibility == View.VISIBLE) return
+        cursor.visibility = View.VISIBLE
+        cursor.post { cursor.centerIfUnset(); cursor.wake() }
+    }
+
+    private fun imlecBasla(k: Int) {
         cursor.visibility = View.VISIBLE
         cursor.centerIfUnset()
-        // Hızlı başlar, basılı tutunca daha da hızlanır.
-        val step = (12f + min(repeat, 20) * 3.5f) * d
+        cursor.wake()
+        yonTusu = k
+        kayiyor = false
+        cursor.removeCallbacks(kayBaslat)
+        cursor.postDelayed(kayBaslat, 230)
+        hedefSor(k)
+    }
+
+    private fun imlecBirak(k: Int) {
+        if (k != yonTusu) return
+        val kaydi = kayiyor
+        imlecDur()
+        if (kaydi) hedefSor(0)
+    }
+
+    private fun imlecDur() {
+        yonTusu = 0
+        cursor.removeCallbacks(kayBaslat)
+        cursor.removeCallbacks(kayKare)
+        if (kayiyor) sayfaKaydir(0f, 0f, true)
+        kayiyor = false
+    }
+
+    /** Sayfaya sorar: bu yönde (0 = çevrede) basılacak ne var? Yanıt [hedefGeldi]'ye gelir. */
+    private fun hedefSor(k: Int) {
+        // Hızlı art arda basış: önceki yanıt gelmeden basılan tuş kaybolmaz, sıraya girer.
+        if (k != 0 && hedefBekle != null) { siradaki = k; return }
+        siradaki = 0
+        hedefBekle?.let { cursor.removeCallbacks(it) }
+        hedefBekle = null
         val r = pageRect()
-        var x = cursor.cx
-        var y = cursor.cy
-        when (k) {
-            KeyEvent.KEYCODE_DPAD_UP -> {
-                if (y >= r.top && y - step < r.top && scrollY > 0) {
-                    scrollBy(0f, -step * 3); y = r.top.toFloat()
-                } else y -= step
+        val no = ++hedefNo
+        val o = JSONObject().put("t", "hedef").put("no", no)
+            .put("x", (cursor.hx - r.left).toDouble()).put("y", (cursor.hy - r.top).toDouble()).put("r", (56 * d).toDouble())
+            .put("dir", when (k) {
+                KeyEvent.KEYCODE_DPAD_UP -> "up"
+                KeyEvent.KEYCODE_DPAD_DOWN -> "down"
+                KeyEvent.KEYCODE_DPAD_LEFT -> "left"
+                KeyEvent.KEYCODE_DPAD_RIGHT -> "right"
+                else -> ""
+            })
+        val soruldu = cur.s == null && motor.post(o)
+        if (k == 0) return
+        // Sayfa yanıt vermezse (açılıyor, donmuş) imleç yine de kımıldar.
+        val b = Runnable { hedefBekle = null; hedefNo++; adimAt(k); sonrakiAdim() }
+        hedefTusu = k
+        hedefBekle = b
+        cursor.postDelayed(b, if (soruldu) 700L else 0L)
+    }
+
+    private var hedefTusu = 0
+    private var siradaki = 0
+
+    private fun sonrakiAdim() {
+        val k = siradaki
+        siradaki = 0
+        if (k != 0 && !kayiyor && cursor.visibility == View.VISIBLE) hedefSor(k)
+    }
+
+    private fun hedefGeldi(o: JSONObject) {
+        if (o.optInt("no") != hedefNo || !cursorMode) return
+        val soru = hedefBekle
+        soru?.let { cursor.removeCallbacks(it) }
+        hedefBekle = null
+        hedefNo++
+        if (kayiyor) return
+        when {
+            o.optBoolean("cubuk") -> {
+                imlecDur()
+                if (toolbar.visibility == View.VISIBLE) {
+                    findViewById<View>(R.id.btnHome).requestFocus()
+                    imlecGoster()
+                }
             }
-            KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (y + step > r.bottom - 2) {
-                    scrollBy(0f, step * 3); y = r.bottom - 2f
-                } else y += step
+            o.has("x") -> {
+                val r = pageRect()
+                imlecGit(r.left + o.optDouble("x").toFloat(), r.top + o.optDouble("y").toFloat())
             }
-            KeyEvent.KEYCODE_DPAD_LEFT -> {
-                if (x - step < r.left && y >= r.top) scrollBy(-step * 3, 0f)
-                x -= step
-            }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (x + step > r.right - 2 && y >= r.top) scrollBy(step * 3, 0f)
-                x += step
-            }
+            o.optBoolean("serbest") && soru != null -> adimAt(hedefTusu)
+            else -> hoverAtCursor()
         }
-        cursor.place(x, y)
-        hoverAtCursor()
+        sonrakiAdim()
+    }
+
+    private fun adimAt(k: Int) {
+        if (kayiyor) return
+        val a = 90 * d
+        when (k) {
+            KeyEvent.KEYCODE_DPAD_UP -> imlecGit(cursor.hx, cursor.hy - a)
+            KeyEvent.KEYCODE_DPAD_DOWN -> imlecGit(cursor.hx, cursor.hy + a)
+            KeyEvent.KEYCODE_DPAD_LEFT -> imlecGit(cursor.hx - a, cursor.hy)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> imlecGit(cursor.hx + a, cursor.hy)
+        }
+    }
+
+    private fun imlecGit(x: Float, y: Float) {
+        val r = pageRect()
+        cursor.glide(
+            x.coerceIn(r.left + 1f, max(r.left + 1f, r.right - 2f)),
+            y.coerceIn(r.top + 1f, max(r.top + 1f, r.bottom - 2f)),
+        ) { hoverAtCursor() }
+    }
+
+    private val kayBaslat = Runnable {
+        if (yonTusu == 0) return@Runnable
+        hedefBekle?.let { cursor.removeCallbacks(it) }
+        hedefBekle = null
+        siradaki = 0
+        kayiyor = true
+        kayBasi = SystemClock.uptimeMillis()
+        kayAni = kayBasi
+        kaydirmaAni = 0L
+        cursor.durdur()
+        cursor.postOnAnimation(kayKare)
+    }
+
+    private val kayKare = object : Runnable {
+        override fun run() {
+            if (!kayiyor || yonTusu == 0) return
+            if (!hasWindowFocus() || cursor.visibility != View.VISIBLE) { imlecDur(); return }
+            val t = SystemClock.uptimeMillis()
+            // Saniyede 550'den 1700 birime: ekranın bir ucundan ötekine bir saniyeden kısa.
+            val hiz = (550f + 1150f * min(1f, (t - kayBasi) / 600f)) * d
+            val a = hiz * min(50L, t - kayAni) / 1000f
+            kayAni = t
+            val r = pageRect()
+            val dx = when (yonTusu) { KeyEvent.KEYCODE_DPAD_LEFT -> -1; KeyEvent.KEYCODE_DPAD_RIGHT -> 1; else -> 0 }
+            val dy = when (yonTusu) { KeyEvent.KEYCODE_DPAD_UP -> -1; KeyEvent.KEYCODE_DPAD_DOWN -> 1; else -> 0 }
+            val sag = r.right - 2f
+            val alt = r.bottom - 2f
+            val x = cursor.cx + dx * a
+            val y = cursor.cy + dy * a
+            val kenar = (dx < 0 && x <= r.left + 1) || (dx > 0 && x >= sag) || (dy < 0 && y <= r.top + 1) || (dy > 0 && y >= alt)
+            cursor.place(x.coerceIn(r.left + 1f, max(r.left + 1f, sag)), y.coerceIn(r.top + 1f, max(r.top + 1f, alt)))
+            if (kenar) sayfaKaydir(dx * hiz * 0.9f, dy * hiz * 0.9f, false)
+            if (t - hoverAni > 60) { hoverAni = t; hoverAtCursor() }
+            cursor.postOnAnimation(this)
+        }
+    }
+
+    /** Kenardayken sayfayı akıtır; sayfa hareketi kendisi sürdürür, burada yalnızca tazelenir. */
+    private fun sayfaKaydir(vx: Float, vy: Float, dur: Boolean) {
+        val t = SystemClock.uptimeMillis()
+        if (cur.s != null) {
+            if (!dur) scrollBy(vx / 60f, vy / 60f)
+            return
+        }
+        if (dur && kaydirmaAni == 0L || !dur && t - kaydirmaAni < 150) return
+        kaydirmaAni = if (dur) 0L else t
+        val r = pageRect()
+        motor.post(
+            JSONObject().put("t", "kaydir").put("vx", vx.toDouble()).put("vy", vy.toDouble())
+                .put("x", (cursor.cx - r.left).toDouble()).put("y", (cursor.cy - r.top).toDouble())
+        )
     }
 
     /** İmlecin altındaki şeye fareyle gelinmiş gibi: menüler açılır, video düğmeleri görünür. */
@@ -2866,7 +3022,19 @@ class MainActivity : Activity() {
         return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
     }
 
+    /** İmleç açıkken video gömülü bir oynatıcının içinde olabilir: soruyu sayfa oraya iletir. */
+    private fun sayfaVideosu(a: String, sec: Int) = isTv && cursorMode && cur.s == null && !isYoutubeTv(currentUrl) &&
+        motor.post(JSONObject().put("t", "imvid").put("a", a).put("s", sec))
+
+    /** Oynatıcının içine yardımcı giremedi (eski motor): tam ekranda oynatıcının kendi tuşları denenir. */
+    private fun videoYok(o: JSONObject) {
+        if (!fullScreen) { showOsd("Video bulunamadı"); return }
+        if (o.optString("a") == "toggle") tap(page.width / 2f, page.height / 2f)
+        else pageKey(if (o.optInt("s") > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT)
+    }
+
     private fun seekVideo(sec: Int) {
+        if (sayfaVideosu("seek", sec)) return
         if (motor.post(JSONObject().put("t", "vid").put("a", "seek").put("s", sec))) return
         val m = MediaService.media ?: return
         try { if (sec > 0) m.seekForward() else m.seekBackward() } catch (_: Exception) {}
@@ -2874,6 +3042,7 @@ class MainActivity : Activity() {
     }
 
     private fun toggleVideo() {
+        if (sayfaVideosu("toggle", 0)) return
         if (motor.post(JSONObject().put("t", "vid").put("a", "toggle"))) return
         val m = MediaService.media ?: return
         try { if (MediaService.playing) m.pause() else m.play() } catch (_: Exception) {}
@@ -2898,6 +3067,7 @@ class MainActivity : Activity() {
 
     private fun clickAtCursor() {
         cursor.centerIfUnset()
+        cursor.var_()
         val x = cursor.cx
         val y = cursor.cy
         val r = pageRect()

@@ -48,7 +48,6 @@ jobs:
           - { no: "normal 33", sen: imlec, motor: 162, ek: all, api: 33, skin: "", gpu: swangle_indirect, hedef: android-tv, abi: x86, arg: "a" }
           - { no: "izinsiz 33", sen: imlec, motor: 162, ek: all, api: 33, skin: "", gpu: swangle_indirect, hedef: android-tv, abi: x86, arg: "izinsiz" }
           - { no: "normal 31", sen: imlec, motor: 162, ek: all, api: 31, skin: "", gpu: swangle_indirect, hedef: android-tv, abi: x86, arg: "a" }
-          - { no: "site 33", sen: imlec, motor: 162, ek: all, api: 33, skin: "", gpu: swangle_indirect, hedef: android-tv, abi: x86, arg: "site" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

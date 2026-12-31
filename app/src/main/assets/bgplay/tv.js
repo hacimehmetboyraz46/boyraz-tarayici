@@ -452,14 +452,19 @@
     const calisiyor = kay;
     if (!m.vx && !m.vy) { kay = null; return; }
     const dik = !!m.vy, yon = Math.sign(m.vx || m.vy);
-    kay = { el: calisiyor && calisiyor.yon === yon && calisiyor.dik === dik ? calisiyor.el : kaydirilan(altinda(m.x, m.y), dik, yon), dik, yon, hiz: m.vx || m.vy, son: performance.now() };
+    kay = { el: calisiyor && calisiyor.yon === yon && calisiyor.dik === dik ? calisiyor.el : kaydirilan(altinda(m.x, m.y), dik, yon), dik, yon, hiz: m.vx || m.vy, son: performance.now(), bitti: calisiyor && calisiyor.yon === yon && calisiyor.dik === dik && calisiyor.bitti };
     if (calisiyor) return;
     let t = performance.now(), kalan = 0;
     const adim = (n) => {
       if (!kay || performance.now() - kay.son > 500) { kay = null; return; }
       kalan += kay.hiz * Math.min(50, Math.max(0, n - t)) / 1000; t = n;
       const p = Math.trunc(kalan); kalan -= p;
-      if (p) kay.el.scrollBy({ [kay.dik ? "top" : "left"]: p, behavior: "instant" });
+      if (p) {
+        const yer = () => (kay.dik ? kay.el.scrollTop : kay.el.scrollLeft), once = yer();
+        kay.el.scrollBy({ [kay.dik ? "top" : "left"]: p, behavior: "instant" });
+        // Sayfa bitti: imleç en dipteki satıra da inebilsin.
+        if (yer() === once && !kay.bitti && kay.dik && kay.yon > 0) { kay.bitti = true; toApp({ t: "son" }); }
+      }
       requestAnimationFrame(adim);
     };
     requestAnimationFrame(adim);

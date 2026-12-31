@@ -964,6 +964,7 @@ class MainActivity : Activity() {
             "tap" -> if (shown && SystemClock.elapsedRealtime() - okAt < 5000) tap(o.optDouble("x").toFloat(), o.optDouble("y").toFloat())
             "toolbar" -> if (shown) findViewById<View>(R.id.btnHome).requestFocus()
             "ust" -> if (shown) ustGeldi(o)
+            "son" -> if (shown) sayfaSonu = true
             "vidyok" -> if (shown) videoYok(o)
             "vidres" -> onVideoResult(o)
             "igres" -> igWaiting?.let { igWaiting = null; it(o) }
@@ -2792,6 +2793,7 @@ class MainActivity : Activity() {
     private var hoverAni = 0L
     private var kaydirmaAni = 0L
     private var ustNo = 0
+    private var sayfaSonu = false
 
     private fun imlecGoster() {
         val acik = isTv && cursorMode && browser.visibility == View.VISIBLE && !isYoutubeTv(currentUrl) &&
@@ -2806,6 +2808,7 @@ class MainActivity : Activity() {
         cursor.visibility = View.VISIBLE
         cursor.centerIfUnset()
         cursor.wake()
+        if (k == KeyEvent.KEYCODE_DPAD_UP) sayfaSonu = false
         yonTusu = k
         kayiyor = false
         cursor.removeCallbacks(kayBaslat)
@@ -2829,12 +2832,13 @@ class MainActivity : Activity() {
     private fun yonX(k: Int) = when (k) { KeyEvent.KEYCODE_DPAD_LEFT -> -1; KeyEvent.KEYCODE_DPAD_RIGHT -> 1; else -> 0 }
     private fun yonY(k: Int) = when (k) { KeyEvent.KEYCODE_DPAD_UP -> -1; KeyEvent.KEYCODE_DPAD_DOWN -> 1; else -> 0 }
 
-    /** İmlecin gezebildiği alan; sağda ve altta okun ucu görünür kalır, en dipteki düğmelere de erişilir. */
+    /** İmlecin gezebildiği alan; ok kenarda da görünür. Sayfa kayamıyorsa en dibe kadar iner. */
     private fun imlecAlani(): Rect {
         val r = pageRect()
         val l = r.left + 1
         val t = r.top + 1
-        return Rect(l, t, max(l, (r.right - 5 * d).toInt()), max(t, (r.bottom - 5 * d).toInt()))
+        val alt = if (fullScreen || sayfaSonu || cur.s != null) 8 else 26
+        return Rect(l, t, max(l, (r.right - 10 * d).toInt()), max(t, (r.bottom - alt * d).toInt()))
     }
 
     private fun adimAt(k: Int) {

@@ -388,23 +388,14 @@
   });
 
   // ---------------------------------------------------------------- fare imleci
-  // İmleci uygulama çizer ve gezdirir; "bu yönde basılacak ne var" sorusunu sayfa yanıtlar.
-  // Nokta gömülü oynatıcının içindeyse soru oraya iletilir, yanıt o pencerenin yeriyle toplanıp yukarı döner.
+  // İmleci uygulama çizer ve gezdirir; sayfa yalnızca kenarda kayar ve video komutlarını yerine ulaştırır.
+  // Video ya da basılan yer gömülü pencerenin içindeyse komut oraya iletilir.
 
-  let kayit = null;                 // son bulunan düğmeler (art arda basışta sayfa yeniden taranmasın)
   const sessiz = new WeakMap();     // yardımcının giremediği gömülü pencereler (eski motorlar)
   const varim = new WeakSet();      // içinde yardımcı olduğunu bildirenler; yavaş cihazda yanıtları beklenir
   const bekleyen = new Map();
   let soruNo = 0;
   let imlecte = null;               // imlecin içinde durduğu gömülü pencere
-
-  function adaylar() {
-    const t = performance.now();
-    if (!kayit || t - kayit.t > 400 || kayit.x !== scrollX || kayit.y !== scrollY) {
-      kayit = { t, x: scrollX, y: scrollY, l: candidates().filter((c) => c.el.tagName !== "IFRAME" || (c.r.width > 120 && c.r.height > 60)) };
-    }
-    return kayit.l;
-  }
 
   /** Gömülü pencerenin içindeki (0,0) noktasının bu sayfadaki yeri ve ölçeği. */
   function yeri(f) {
@@ -415,7 +406,7 @@
 
   const altinda = (x, y) => document.elementFromPoint(Math.max(0, Math.min(innerWidth - 1, x)), Math.max(0, Math.min(innerHeight - 1, y)));
 
-  /** Soruyu gömülü pencereye iletir; içeride yardımcı yoksa "serbest" döner: imleç orada kendi başına gezer. */
+  /** Komutu gömülü pencereye iletir; içeride yardımcı yoksa "serbest" döner. */
   function ilet(f, soru, bitti) {
     const tanidik = varim.has(f.contentWindow);
     if (!tanidik && performance.now() - (sessiz.get(f) ?? -1e9) < 5000) { bitti({ serbest: true }); return; }
@@ -435,102 +426,13 @@
     return document.scrollingElement || document.documentElement;
   }
 
-  const uzak = (r, x, y) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
-
-  /** Noktanın üstünde durduğu düğme (iç içeyse en küçüğü); video gibi büyük alanlar sayılmaz. */
-  function ustunde(x, y) {
-    let b = null;
-    for (const c of adaylar()) if (uzak(c.r, x, y) === 0 && c.a < innerWidth * innerHeight * 0.3 && (!b || c.a < b.a)) b = c;
-    return b;
-  }
-
-  /** En yakın düğmeye oturur: imleç bırakıldığında tam üstüne gelsin. */
-  function yakin(x, y, r) {
-    let b = ustunde(x, y), bu = r;
-    if (!b) for (const c of adaylar()) {
-      const u = uzak(c.r, x, y);
-      if (u > 0 && u < bu && c.el.tagName !== "IFRAME" && c.el.tagName !== "VIDEO") { bu = u; b = c; }
-    }
-    if (!b) return {};
-    const [hx, hy] = center(b.el);
-    return hx >= 0 && hy >= 0 && hx < innerWidth && hy < innerHeight ? { x: hx, y: hy } : {};
-  }
-
-  /** Düğme ekranın kenarındaysa sayfa yalnızca gerektiği kadar kayar. */
-  function gorunsun(el) {
-    const ust = innerHeight * 0.12, alt = innerHeight * 0.88;
-    let r = el.getBoundingClientRect();
-    const fark = r.bottom > alt ? Math.min(r.bottom - alt, Math.max(0, r.top - ust)) : r.top < ust ? r.top - ust : 0;
-    if (fark) kaydirilan(el.parentElement, true, fark).scrollTop += fark;
-    r = el.getBoundingClientRect();
-    if (!isTop) el.scrollIntoView({ block: "nearest", inline: "nearest" });
-    else if (r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth) el.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }
-
-  function buradaBul(s, cerceve, bitti) {
-    const { x, y, dir } = s;
-    if (!dir) { bitti(yakin(x, y, s.r)); return; }
-    const alt = cerceve ? null : ustunde(x, y);
-    const f = cerceve ? cerceve.getBoundingClientRect() : alt ? alt.el.getBoundingClientRect()
-      : { left: x - 1, right: x + 1, top: y - 1, bottom: y + 1, width: 2, height: 2 };
-    const dik = dir === "up" || dir === "down", yon = dir === "down" || dir === "right" ? 1 : -1;
-    const el = altinda(x, y);
-    // Yana giderken yalnızca aynı sıradakiler: sıra bitince imleç başka yere sıçramasın.
-    const sirada = (r) => dik || (r.top < f.bottom + 20 && r.bottom > f.top - 20 && (dir === "right" ? r.left >= f.right - 6 : r.right <= f.left + 6));
-    const en = pick(dir, f, adaylar().filter((c) => c.el !== cerceve && sirada(c.r) && (!alt || c.el !== alt.el) && !(c.el.tagName === "IFRAME" && c.el === el)));
-    if (en) {
-      const r = en.r;
-      const ara = dir === "down" ? r.top - f.bottom : dir === "up" ? f.top - r.bottom : dir === "right" ? r.left - f.right : f.left - r.right;
-      if (ara < (dik ? innerHeight * 0.55 : innerWidth * 0.4)) {
-        gorunsun(en.el);
-        const [hx, hy] = center(en.el);
-        if (hx >= 0 && hy >= 0 && hx < innerWidth && hy < innerHeight) { bitti({ x: hx, y: hy }); return; }
-      }
-    }
-    if (dik) {
-      const k = kaydirilan(el, true, yon), once = k.scrollTop;
-      k.scrollTop += yon * 0.45 * Math.min(k.clientHeight, innerHeight);
-      if (k.scrollTop !== once) { kayit = null; bitti({ ...yakin(x, y, 90), kaydi: true }); return; }
-      if (isTop && yon < 0 && y < innerHeight * 0.25) { bitti({ cubuk: true }); return; }
-    }
-    // Yakında düğme yok: imleç o yöne bir adım kayar. Gömülü pencerede yanıtı üst sayfa arar.
-    bitti(isTop ? { serbest: true } : { yok: true });
-  }
-
-  function hedef(s, bitti) {
+  /** OK'a basılan yer hangi gömülü pencerede: tam ekran isteği yalnızca oradan kabul edilir. */
+  function isaret(s, bitti) {
     const f = altinda(s.x, s.y);
     imlecte = f && f.tagName === "IFRAME" ? f : null;
-    if (imlecte) {
-      const k = yeri(f);
-      ilet(f, { ...s, x: (s.x - k.x) / k.kx, y: (s.y - k.y) / k.ky }, (c) => {
-        if (c.yok && s.dir) { buradaBul(s, f, bitti); return; }
-        if (c.serbest) {
-          // İçeriyi göremiyoruz (eski motor): küçük adım; ekranın kenarındaysa sayfa kayar.
-          const yon = s.dir === "down" && s.y > innerHeight - 40 ? 1 : s.dir === "up" && s.y < 40 ? -1 : 0;
-          const k = document.scrollingElement, once = k.scrollTop;
-          if (yon) k.scrollTop += yon * innerHeight * 0.3;
-          c = k.scrollTop !== once ? { kaydi: true } : { serbest: true, ince: true };
-        }
-        if (typeof c.x === "number") {
-          const n = yeri(f);
-          c = { ...c, x: n.x + c.x * n.kx, y: n.y + c.y * n.ky };
-          if (!(c.x > n.r.left && c.x < n.r.right && c.y > n.r.top && c.y < n.r.bottom)) c = {};
-        }
-        bitti(c);
-      });
-      return;
-    }
-    // Oynatıcının düğmeleri gizlenmişse önce geri gelsinler.
-    if (performance.now() - wokeAt > 1500 && bigVideo()) {
-      wake(); kayit = null;
-      setTimeout(() => buradaBul(s, null, (c) => {
-        if (!c.yok && !c.serbest) { bitti(c); return; }
-        // Yavaş cihazda çubuk daha belirmemiş olabilir: bir kez daha bakılır.
-        wake(); kayit = null;
-        setTimeout(() => buradaBul(s, null, bitti), 280);
-      }), 140);
-    }
-    else { wake(); buradaBul(s, null, bitti); }
+    if (!imlecte) { bitti({}); return; }
+    const k = yeri(f);
+    ilet(f, { ...s, x: (s.x - k.x) / k.kx, y: (s.y - k.y) / k.ky }, bitti);
   }
 
   /** Tam ekranda sarma ve durdurma: video hangi penceredeyse orada yapılır. */
@@ -542,7 +444,7 @@
     if (f) ilet(f.el, s, bitti); else bitti({});
   }
 
-  const soruyuYap = (s, bitti) => (s.is === "video" ? videoya : hedef)(s, bitti);
+  const soruyuYap = (s, bitti) => (s.is === "video" ? videoya : isaret)(s, bitti);
 
   // Basılı tutunca sayfa kenarında akıcı kaydırma; uygulama sürdürmezse kendiliğinden durur.
   let kay = null;
@@ -564,18 +466,15 @@
   }
 
   if (isTop && browser.komut) browser.komut((m) => {
-    if (!imlec || !/^(hedef|kaydir|imvid)$/.test(m.t)) return;
+    if (!imlec || !/^(isaret|kaydir|ust|imvid)$/.test(m.t)) return;
     const vv = window.visualViewport, k = (vv ? vv.scale : 1) * devicePixelRatio;
     const ox = vv ? vv.offsetLeft : 0, oy = vv ? vv.offsetTop : 0;
     const x = m.x / k + ox, y = m.y / k + oy;
     if (m.t === "imvid") { videoya({ is: "video", a: m.a, s: m.s }, (c) => { if (!c.tamam) toApp({ t: "vidyok", a: m.a, s: m.s }); }); return; }
     if (m.t === "kaydir") { kaydir({ x, y, vx: m.vx / k, vy: m.vy / k }); return; }
-    hedef({ is: "hedef", x, y, dir: m.dir || "", r: m.r / k }, (c) => {
-      const o = { t: "hedef", no: m.no };
-      if (typeof c.x === "number") { o.x = (c.x - ox) * k; o.y = (c.y - oy) * k; }
-      for (const a of ["serbest", "ince", "cubuk", "kaydi"]) if (c[a]) o[a] = true;
-      toApp(o);
-    });
+    if (m.t === "isaret") { isaret({ is: "isaret", x, y }, () => {}); return; }
+    // Sayfanın başında mıyız? Öyleyse bir "yukarı" daha araç çubuğuna çıkar.
+    toApp({ t: "ust", no: m.no, bos: kaydirilan(altinda(x, y), true, -1).scrollTop <= 1 });
   });
 
   addEventListener("message", (e) => {

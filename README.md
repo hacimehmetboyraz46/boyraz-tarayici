@@ -7,7 +7,7 @@ Tek amacı reklamları engellemek olan tarayıcı. Philips Android/Google TV'de 
 - Engellenen reklam sayacı (bugün / toplam, türlere göre).
 - Arka planda video: uygulamadan çıkınca ya da ekran kapanınca ses devam eder; bildirimden duraklat/oynat.
 - Sesli arama: mikrofon düğmesi (TV'de ekrandaki mikrofon düğmesi).
-- TV'de fare imleci: ◀ ▶ ▲ ▼ kısa basınca o yöndeki düğmenin üstüne gider, basılı tutunca hızlanarak kayar ve bırakınca en yakın düğmeye oturur; OK tıklar, kenarda sayfa kayar. Menüdeki "Kumanda" düğmesinden çerçeveli gezinmeye dönülebilir. YouTube'un TV arayüzü kendi düğme gezinmesini kullanır.
+- TV'de fare imleci: ◀ ▶ ▲ ▼ kısa basınca küçük bir adım gider, basılı tutunca hızlanarak kayar ve bırakınca olduğu yerde durur; hiçbir düğmeye kendiliğinden gitmez. OK tıklar, kenarda sayfa kayar. Menüdeki "Kumanda" düğmesinden çerçeveli gezinmeye dönülebilir. YouTube'un TV arayüzü kendi düğme gezinmesini kullanır.
 
 ## İndirme
 

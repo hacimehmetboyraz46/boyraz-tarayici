@@ -984,7 +984,7 @@ class MainActivity : Activity() {
             // Sayfa kendi kendine bastıramaz: dokunuş yalnızca kumandada OK'a yeni basıldıysa yapılır.
             "tap" -> if (shown && SystemClock.elapsedRealtime() - okAt < 5000) tap(o.optDouble("x").toFloat(), o.optDouble("y").toFloat())
             "toolbar" -> if (shown) findViewById<View>(R.id.btnHome).requestFocus()
-            "hedef" -> if (shown) hedefGeldi(o)
+            "ust" -> if (shown) ustGeldi(o)
             "vidyok" -> if (shown) videoYok(o)
             "vidres" -> onVideoResult(o)
             "igres" -> igWaiting?.let { igWaiting = null; it(o) }
@@ -2812,8 +2812,8 @@ class MainActivity : Activity() {
         return Rect(l, t, l + v.width, t + v.height)
     }
 
-    // Kısa basış: o yöndeki en yakın düğmenin üstüne atlar (yeri sayfa söyler).
-    // Basılı tutma: imleç giderek hızlanarak kayar, bırakınca en yakın düğmeye oturur; kenarda sayfa kayar.
+    // İmleç serbesttir, hiçbir düğmeye kendiliğinden gitmez. Kısa basış küçük bir adım; basılı tutunca
+    // giderek hızlanır, bırakınca olduğu yerde kalır; kenarda sayfa kayar.
     private var okBasildi = false
     private var yonTusu = 0
     private var kayiyor = false
@@ -2821,8 +2821,7 @@ class MainActivity : Activity() {
     private var kayAni = 0L
     private var hoverAni = 0L
     private var kaydirmaAni = 0L
-    private var hedefNo = 0
-    private var hedefBekle: Runnable? = null
+    private var ustNo = 0
 
     private fun imlecGoster() {
         val acik = isTv && cursorMode && browser.visibility == View.VISIBLE && !isYoutubeTv(currentUrl) &&
@@ -2840,15 +2839,13 @@ class MainActivity : Activity() {
         yonTusu = k
         kayiyor = false
         cursor.removeCallbacks(kayBaslat)
-        cursor.postDelayed(kayBaslat, 230)
-        hedefSor(k)
+        cursor.postDelayed(kayBaslat, 150)
+        adimAt(k)
     }
 
     private fun imlecBirak(k: Int) {
         if (k != yonTusu) return
-        val kaydi = kayiyor
         imlecDur()
-        if (kaydi) hedefSor(0)
     }
 
     private fun imlecDur() {
@@ -2859,91 +2856,66 @@ class MainActivity : Activity() {
         kayiyor = false
     }
 
-    /** Sayfaya sorar: bu yönde (0 = çevrede) basılacak ne var? Yanıt [hedefGeldi]'ye gelir. */
-    private fun hedefSor(k: Int) {
-        // Hızlı art arda basış: önceki yanıt gelmeden basılan tuş kaybolmaz, sıraya girer.
-        if (k != 0 && hedefBekle != null) { siradaki = k; return }
-        siradaki = 0
-        hedefBekle?.let { cursor.removeCallbacks(it) }
-        hedefBekle = null
+    private fun yonX(k: Int) = when (k) { KeyEvent.KEYCODE_DPAD_LEFT -> -1; KeyEvent.KEYCODE_DPAD_RIGHT -> 1; else -> 0 }
+    private fun yonY(k: Int) = when (k) { KeyEvent.KEYCODE_DPAD_UP -> -1; KeyEvent.KEYCODE_DPAD_DOWN -> 1; else -> 0 }
+
+    /** İmlecin gezebildiği alan; sağda ve altta okun ucu görünür kalır, en dipteki düğmelere de erişilir. */
+    private fun imlecAlani(): Rect {
         val r = pageRect()
-        val no = ++hedefNo
-        val o = JSONObject().put("t", "hedef").put("no", no)
-            .put("x", (cursor.hx - r.left).toDouble()).put("y", (cursor.hy - r.top).toDouble()).put("r", (56 * d).toDouble())
-            .put("dir", when (k) {
-                KeyEvent.KEYCODE_DPAD_UP -> "up"
-                KeyEvent.KEYCODE_DPAD_DOWN -> "down"
-                KeyEvent.KEYCODE_DPAD_LEFT -> "left"
-                KeyEvent.KEYCODE_DPAD_RIGHT -> "right"
-                else -> ""
-            })
-        val soruldu = cur.s == null && motor.post(o)
-        if (k == 0) return
-        // Sayfa yanıt vermezse (açılıyor, donmuş) imleç yine de kımıldar.
-        val b = Runnable { hedefBekle = null; hedefNo++; adimAt(k); sonrakiAdim() }
-        hedefTusu = k
-        hedefBekle = b
-        cursor.postDelayed(b, if (soruldu) 1300L else 0L)
+        val l = r.left + 1
+        val t = r.top + 1
+        return Rect(l, t, max(l, (r.right - 5 * d).toInt()), max(t, (r.bottom - 5 * d).toInt()))
     }
 
-    private var hedefTusu = 0
-    private var siradaki = 0
-
-    private fun sonrakiAdim() {
-        val k = siradaki
-        siradaki = 0
-        if (k != 0 && !kayiyor && cursor.visibility == View.VISIBLE) hedefSor(k)
+    private fun adimAt(k: Int) {
+        val r = imlecAlani()
+        val dx = yonX(k)
+        val dy = yonY(k)
+        val x = cursor.hx + dx * 26 * d
+        val y = cursor.hy + dy * 26 * d
+        if (dy < 0 && cursor.hy <= r.top + 1) { ustSor(); return }
+        cursor.glide(x.coerceIn(r.left.toFloat(), r.right.toFloat()), y.coerceIn(r.top.toFloat(), r.bottom.toFloat())) { hoverAtCursor() }
+        // Kenarda kısa basış sayfayı biraz kaydırır.
+        if (x < r.left || x > r.right || y > r.bottom) kenardaKaydir(dx, dy)
     }
 
-    private fun hedefGeldi(o: JSONObject) {
-        if (o.optInt("no") != hedefNo || !cursorMode) return
-        val soru = hedefBekle
-        soru?.let { cursor.removeCallbacks(it) }
-        hedefBekle = null
-        hedefNo++
-        if (kayiyor) return
-        when {
-            o.optBoolean("cubuk") -> {
-                imlecDur()
-                if (toolbar.visibility == View.VISIBLE) {
-                    findViewById<View>(R.id.btnHome).requestFocus()
-                    imlecGoster()
-                }
-            }
-            o.has("x") -> {
-                val r = pageRect()
-                imlecGit(r.left + o.optDouble("x").toFloat(), r.top + o.optDouble("y").toFloat())
-            }
-            o.optBoolean("serbest") && soru != null -> adimAt(hedefTusu, if (o.optBoolean("ince")) 34f else 90f)
-            else -> hoverAtCursor()
-        }
-        sonrakiAdim()
+    private val kaydirmayiBitir = Runnable { if (!kayiyor) sayfaKaydir(0f, 0f, true) }
+
+    private fun kenardaKaydir(dx: Int, dy: Int) {
+        cursor.removeCallbacks(kaydirmayiBitir)
+        kaydirmaAni = 0L
+        sayfaKaydir(dx * 900 * d, dy * 900 * d, false)
+        cursor.postDelayed(kaydirmayiBitir, 170)
     }
 
-    private fun adimAt(k: Int, adim: Float = 90f) {
-        if (kayiyor) return
-        val a = adim * d
-        when (k) {
-            KeyEvent.KEYCODE_DPAD_UP -> imlecGit(cursor.hx, cursor.hy - a)
-            KeyEvent.KEYCODE_DPAD_DOWN -> imlecGit(cursor.hx, cursor.hy + a)
-            KeyEvent.KEYCODE_DPAD_LEFT -> imlecGit(cursor.hx - a, cursor.hy)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> imlecGit(cursor.hx + a, cursor.hy)
-        }
-    }
-
-    private fun imlecGit(x: Float, y: Float) {
+    /** İmleç en üstteyken yukarı: sayfa kayabiliyorsa kayar, başındaysa araç çubuğuna çıkılır. */
+    private fun ustSor() {
+        val no = ++ustNo
         val r = pageRect()
-        cursor.glide(
-            x.coerceIn(r.left + 1f, max(r.left + 1f, r.right - 2f)),
-            y.coerceIn(r.top + 1f, max(r.top + 1f, r.bottom - 2f)),
-        ) { hoverAtCursor() }
+        val soruldu = cur.s == null && motor.post(
+            JSONObject().put("t", "ust").put("no", no)
+                .put("x", (cursor.hx - r.left).toDouble()).put("y", (cursor.hy - r.top).toDouble())
+        )
+        // Sayfa yanıt vermezse (açılıyor, donmuş) bildiğimiz son yere göre karar verilir.
+        cursor.postDelayed({ if (no == ustNo) ustSonuc(scrollY <= 0) }, if (soruldu) 500L else 0L)
+    }
+
+    private fun ustGeldi(o: JSONObject) {
+        if (o.optInt("no") == ustNo) ustSonuc(o.optBoolean("bos"))
+    }
+
+    private fun ustSonuc(bos: Boolean) {
+        ustNo++
+        if (!cursorMode || cursor.visibility != View.VISIBLE) return
+        if (!bos) { if (!kayiyor) kenardaKaydir(0, -1); return }
+        if (toolbar.visibility != View.VISIBLE) return
+        imlecDur()
+        findViewById<View>(R.id.btnHome).requestFocus()
+        imlecGoster()
     }
 
     private val kayBaslat = Runnable {
         if (yonTusu == 0) return@Runnable
-        hedefBekle?.let { cursor.removeCallbacks(it) }
-        hedefBekle = null
-        siradaki = 0
         kayiyor = true
         kayBasi = SystemClock.uptimeMillis()
         kayAni = kayBasi
@@ -2957,19 +2929,17 @@ class MainActivity : Activity() {
             if (!kayiyor || yonTusu == 0) return
             if (!hasWindowFocus() || cursor.visibility != View.VISIBLE) { imlecDur(); return }
             val t = SystemClock.uptimeMillis()
-            // Saniyede 550'den 1700 birime: ekranın bir ucundan ötekine bir saniyeden kısa.
-            val hiz = (550f + 1150f * min(1f, (t - kayBasi) / 600f)) * d
+            // Saniyede 300'den 1700 birime: başta ince ayar, sonra ekranın bir ucundan ötekine yaklaşık bir saniye.
+            val hiz = (300f + 1400f * min(1f, (t - kayBasi) / 800f)) * d
             val a = hiz * min(50L, t - kayAni) / 1000f
             kayAni = t
-            val r = pageRect()
-            val dx = when (yonTusu) { KeyEvent.KEYCODE_DPAD_LEFT -> -1; KeyEvent.KEYCODE_DPAD_RIGHT -> 1; else -> 0 }
-            val dy = when (yonTusu) { KeyEvent.KEYCODE_DPAD_UP -> -1; KeyEvent.KEYCODE_DPAD_DOWN -> 1; else -> 0 }
-            val sag = r.right - 2f
-            val alt = r.bottom - 2f
+            val r = imlecAlani()
+            val dx = yonX(yonTusu)
+            val dy = yonY(yonTusu)
             val x = cursor.cx + dx * a
             val y = cursor.cy + dy * a
-            val kenar = (dx < 0 && x <= r.left + 1) || (dx > 0 && x >= sag) || (dy < 0 && y <= r.top + 1) || (dy > 0 && y >= alt)
-            cursor.place(x.coerceIn(r.left + 1f, max(r.left + 1f, sag)), y.coerceIn(r.top + 1f, max(r.top + 1f, alt)))
+            val kenar = x < r.left || x > r.right || y < r.top || y > r.bottom
+            cursor.place(x.coerceIn(r.left.toFloat(), r.right.toFloat()), y.coerceIn(r.top.toFloat(), r.bottom.toFloat()))
             if (kenar) sayfaKaydir(dx * hiz * 0.9f, dy * hiz * 0.9f, false)
             if (t - hoverAni > 60) { hoverAni = t; hoverAtCursor() }
             cursor.postOnAnimation(this)
@@ -3102,6 +3072,9 @@ class MainActivity : Activity() {
         val y = cursor.cy
         val r = pageRect()
         if (r.contains(x.toInt(), y.toInt())) {
+            if (cur.s == null) motor.post(
+                JSONObject().put("t", "isaret").put("x", (x - r.left).toDouble()).put("y", (y - r.top).toDouble())
+            )
             tap(x - r.left, y - r.top)
             return
         }

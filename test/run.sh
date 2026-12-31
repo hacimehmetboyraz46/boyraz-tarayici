@@ -74,9 +74,11 @@ imlec) # fare imleci kumandayla
     ac https://tr.wikipedia.org/wiki/Elektrik 10; key 20 20 20; olay 8-viki; key 23; olay 9-viki-tik 6
     ac https://www.google.com 8; key 20; olay 10-google; adb shell input keyevent 3; sleep 2; adb shell am start -n $PKG/.MainActivity --ez tv true; olay 11-donus 3
   else
-    ac "$SP/izgara.html" 12; olay 1-acildi; key 20; olay 2-asagi; key 22; olay 3-sag; key 20 20; olay 4-iki-asagi; adb shell input keyevent 21 21 21; olay 5-hizli-uc-sol
-    tut KEY_RIGHT 0.6; olay 6-kayarak-sag; tut KEY_DOWN 2; olay 7-basili-asagi; tut KEY_UP 3; olay 8-basili-yukari; key 19 19 19 19 19 19; olay 9-cubuk; key 20; olay 10-sayfa; key 23; olay 11-tik
-    ac "$SP/dizi.html?$ARG" 12; key 20; olay 12a-orta; key 20; olay 12-oynatici; key 22; olay 13-ileri; key 23; olay 14-ileri-basildi; key 22; key 22; olay 15-tam-ustunde; key 23; olay 16-TAM 3; key 22; olay 17-sardi; key 23; olay 18-durdu; key 19; olay 19-imlec-geri; key 4; olay 20-kucuk 2; key 21; olay 21-sol; tut KEY_DOWN 1.5; olay 22-basili; adb shell getevent -pl | grep -E "name|KEY_DOWN" | head
+    tekrar(){ for q in $(seq 1 $2); do printf "$1 "; done; }; N=$ARG
+    ac "$SP/izgara.html" 12; olay 1-acildi; key 20; olay 2-asagi; key 22; olay 3-sag; adb shell input keyevent 21 21 21; olay 4-hizli-uc-sol
+    tut KEY_RIGHT 0.6; olay 5-basili-sag; tut KEY_DOWN 2; olay 6-basili-asagi; tut KEY_UP 3; olay 7-basili-yukari; key 19; olay 8-cubuk; key 20; olay 9-sayfa; key 20 20; key 23; olay 10-tik
+    ac "$SP/dizi.html?$ARG" 12; adb shell input keyevent $(tekrar 20 8) $(tekrar 22 12); olay 11-ileri; key 23; olay 12-ileri-basildi; key 22 22 22 22; olay 13-tam-ustunde; key 23; olay 14-TAM 3
+    key 22; olay 15-sardi; key 23; olay 16-durdu; key 20; olay 17-imlec-geri; key 4; olay 18-kucuk; tut KEY_UP 2; key 19; olay 19-cubuk
   fi ;;
 telara) # telefonda arama sekmeleri
   adb shell wm size 720x1600; adb shell wm density 320; sleep 3

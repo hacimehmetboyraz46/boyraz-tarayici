@@ -65,6 +65,19 @@ oynatici) # gömülü oynatıcının düğmeleri kumandayla
   key 23; olay 7-TAM-EKRAN 4; key 23; olay 8-durdu 2; key 23 22; olay 9-ileri-sardi 2
   key 4; olay 10-geri-kucuk 3; sleep 4; key 23; olay 11-gizliyken-tam 4; key 4; olay 12-geri 2
   key 21; olay 13-sol 1; key 19; olay 14-disari 1; key 20 23; olay 15-yeniden 1 ;;
+imlec) # fare imleci kumandayla
+  olay(){ echo "=== $1"; sleep ${2:-1}; shot $1; adb logcat -d -v time -s chromium:I AndroidRuntime:E | tr -d '\r' | grep -oE 'OLAY [^"]*|FATAL.*' | tail -8; adb logcat -c; }
+  tut(){ adb emu event send EV_KEY:$1:1 >/dev/null; sleep $2; adb emu event send EV_KEY:$1:0 >/dev/null; sleep 0.6; }
+  ac(){ adb logcat -c; adb shell am start -W -n $PKG/.MainActivity -a android.intent.action.VIEW -d "'$1'" --ez tv true | grep TotalTime; sleep ${2:-9}; }
+  if [ "$ARG" = site ]; then
+    ac https://www.hurriyet.com.tr 16; olay 1-haber; key 20 20; olay 2-iki-asagi; key 22 22; olay 3-iki-sag; tut KEY_DOWN 2.5; olay 4-kaydi; key 20; olay 5-asagi; key 23; olay 6-tik 8; key 4; olay 7-geri 5
+    ac https://tr.wikipedia.org/wiki/Elektrik 10; key 20 20 20; olay 8-viki; key 23; olay 9-viki-tik 6
+    ac https://www.google.com 8; key 20; olay 10-google; adb shell input keyevent 3; sleep 2; adb shell am start -n $PKG/.MainActivity --ez tv true; olay 11-donus 3
+  else
+    ac "$SP/izgara.html" 12; olay 1-acildi; key 20; olay 2-asagi; key 22; olay 3-sag; key 20 20; olay 4-iki-asagi; adb shell input keyevent 21 21 21; olay 5-hizli-uc-sol
+    tut KEY_RIGHT 0.6; olay 6-kayarak-sag; tut KEY_DOWN 2; olay 7-basili-asagi; tut KEY_UP 3; olay 8-basili-yukari; key 19 19; olay 9-cubuk; key 20; olay 10-sayfa; key 23; olay 11-tik
+    ac "$SP/dizi.html?$ARG" 12; key 20 20; olay 12-oynatici; key 22; olay 13-ileri; key 23; olay 14-ileri-basildi; key 22 22; olay 15-tam-ustunde; key 23; olay 16-TAM 3; key 22; olay 17-sardi; key 23; olay 18-durdu; key 19; olay 19-imlec-geri; key 4; olay 20-kucuk 2; key 21; olay 21-sol
+  fi ;;
 telara) # telefonda arama sekmeleri
   adb shell wm size 720x1600; adb shell wm density 320; sleep 3
   U='https://m.youtube.com/results?search_query=%C3%A7ift%C3%A7ilik%20%C3%BCz%C3%BCm'; con(){ adb logcat -d -v time | tr -d '\r' | grep -oE 'BYZ (veri|agac|ozet|popstate) .*' | cut -c1-1000 | head -${1:-12}; }

@@ -7,7 +7,11 @@
   let imlec = false;   // fare imleci
   function ask(n) {
     browser.runtime.sendNativeMessage("boyraz", { t: "tvnav" }).then(
-      (r) => { on = r === true; imlec = !!(r && r.imlec); },
+      (r) => {
+        on = r === true;
+        imlec = !!(r && r.imlec);
+        if (imlec && !isTop) parent.postMessage({ boyrazVarim: true }, "*");
+      },
       () => { if (n < 6) setTimeout(() => ask(n + 1), 700); });
   }
   ask(0);
@@ -389,6 +393,7 @@
 
   let kayit = null;                 // son bulunan düğmeler (art arda basışta sayfa yeniden taranmasın)
   const sessiz = new WeakMap();     // yardımcının giremediği gömülü pencereler (eski motorlar)
+  const varim = new WeakSet();      // içinde yardımcı olduğunu bildirenler; yavaş cihazda yanıtları beklenir
   const bekleyen = new Map();
   let soruNo = 0;
   let imlecte = null;               // imlecin içinde durduğu gömülü pencere
@@ -412,9 +417,10 @@
 
   /** Soruyu gömülü pencereye iletir; içeride yardımcı yoksa "serbest" döner: imleç orada kendi başına gezer. */
   function ilet(f, soru, bitti) {
-    if (performance.now() - (sessiz.get(f) ?? -1e9) < 5000) { bitti({ serbest: true }); return; }
+    const tanidik = varim.has(f.contentWindow);
+    if (!tanidik && performance.now() - (sessiz.get(f) ?? -1e9) < 5000) { bitti({ serbest: true }); return; }
     const no = ++soruNo;
-    const sus = setTimeout(() => { sessiz.set(f, performance.now()); bekleyen.delete(no); bitti({ serbest: true }); }, 150);
+    const sus = setTimeout(() => { sessiz.set(f, performance.now()); bekleyen.delete(no); bitti({ serbest: true }); }, tanidik ? 1000 : 150);
     bekleyen.set(no, { f, sus, bitti });
     try { f.contentWindow.postMessage({ boyrazSoru: { ...soru, no } }, "*"); } catch (e) {}
   }
@@ -567,6 +573,7 @@
   addEventListener("message", (e) => {
     const m = e.data;
     if (!imlec || !m || typeof m !== "object") return;
+    if (m.boyrazVarim) { try { varim.add(e.source); } catch (x) {} return; }
     if (m.boyrazSoru && !isTop && e.source === parent) {
       const no = m.boyrazSoru.no;
       parent.postMessage({ boyrazAldim: no }, "*");
@@ -577,8 +584,16 @@
     if (!b || b.f.contentWindow !== e.source) return;
     clearTimeout(b.sus);
     if (m.boyrazYanit) { bekleyen.delete(no); b.bitti(m.boyrazYanit); }
-    else b.sus = setTimeout(() => { bekleyen.delete(no); b.bitti({ serbest: true }); }, 400);
+    else b.sus = setTimeout(() => { bekleyen.delete(no); b.bitti({ serbest: true }); }, 1000);
   });
+
+  // Araç çubuğundan sayfaya dönünce motor ilk bağlantıyı çerçeveliyor; imleç varken gereksiz.
+  let odakAni = -9999;
+  addEventListener("focus", (e) => {
+    if (!imlec) return;
+    if (e.target === window) { odakAni = performance.now(); return; }
+    if (performance.now() - odakAni < 300 && e.target.matches && e.target.matches("a,button,[role=button]")) e.target.blur();
+  }, true);
 
   // İmleçle tam ekran düğmesine basıldı ama site izin vermiyorsa ekranı biz büyütürüz.
   addEventListener("pointerdown", (e) => {
